@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      # o testcontainers usa o docker do próprio runner
+      - name: build e testes
+        run: ./mvnw -B verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: testes
+        run: npx ng test --watch=false
+
+      - name: build
+        run: npx ng build
+
+  compose-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # valores falsos só para validar o arquivo, o compose recusa variável obrigatória vazia
+      - name: valida o compose.yaml
+        env:
+          DB_USER: ci
+          DB_PASSWORD: ci
+          JWT_SECRET: ci
+        run: docker compose --env-file /dev/null config --quiet
+
+  stack:
+    needs: [backend, frontend, compose-config]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: cria o .env com segredos descartáveis
+        run: |
+          {
+            echo "DB_USER=streaming"
+            echo "DB_PASSWORD=$(openssl rand -hex 16)"
+            echo "JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')"
+            echo "WEB_PORT=8080"
+          } > .env
+
+      - name: sobe a stack
+        run: docker compose up -d --build --wait
+
+      - name: confere a borda
+        run: scripts/verificar-borda.sh
+
+      - name: logs em caso de falha
+        if: failure()
+        run: docker compose logs
+
+      - name: derruba a stack
+        if: always()
+        run: docker compose down -v
