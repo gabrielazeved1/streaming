@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# confere as rotas da borda web contra o contrato specs/001-fundacao/contracts/edge-routes.md
+# uso: scripts/verificar-borda.sh   (usa http://localhost:${WEB_PORT:-8080})
+set -euo pipefail
+
+base="http://localhost:${WEB_PORT:-8080}"
+falhas=0
+
+ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
+falha() { printf '  \033[31m✗\033[0m %s\n' "$1"; falhas=$((falhas + 1)); }
+
+arquivo_corpo=$(mktemp)
+trap 'rm -f "$arquivo_corpo"' EXIT
+
+# faz o pedido e guarda status, content-type e corpo; o corpo vai para um arquivo porque pode vir vazio
+pedir() {
+    local caminho=$1 meta
+    shift
+    meta=$(curl -s -o "$arquivo_corpo" -w '%{http_code} %{content_type}' "$@" "$base$caminho") || meta="000 "
+    status=${meta%% *}
+    tipo=${meta#* }
+    corpo=$(<"$arquivo_corpo")
+}
+
+esperar_status() {
+    local nome=$1 esperado=$2
+    if [[ "$status" =~ ^($esperado)$ ]]; then ok "$nome → $status"; else falha "$nome → $status (esperado $esperado)"; fi
+}
+
+echo "borda: $base"
+
+pedir /
+esperar_status "E1  GET /" 200
+[[ "$corpo" == *"<app-root"* ]] && ok "E1  devolve a aplicação" || falha "E1  não devolveu a aplicação"
+
+pedir /qualquer/rota/do/front
+esperar_status "E2  GET /qualquer/rota/do/front" 200
+[[ "$corpo" == *"<app-root"* ]] && ok "E2  devolve a aplicação" || falha "E2  não devolveu a aplicação"
+
+pedir /actuator/health
+esperar_status "E3  GET /actuator/health" 200
+[[ "$tipo" == *json* ]] && ok "E3  content-type json" || falha "E3  content-type '$tipo'"
+[[ "$corpo" == '{"status":"UP"}' ]] && ok "E3  corpo só com o status" || falha "E3  corpo '$corpo'"
+
+for caminho in /actuator/env /actuator/info /actuator/health/db; do
+    pedir "$caminho"
+    esperar_status "E4  GET $caminho" 404
+done
+
+pedir /internal/video-access
+esperar_status "E5  GET /internal/video-access" 404
+
+pedir /api/v1/qualquer
+esperar_status "E6  GET /api/v1/qualquer sem token" 401
+[[ "$tipo" == application/problem+json* ]] && ok "E6  problem+json" || falha "E6  content-type '$tipo'"
+[[ "$corpo" == *'"title":"Não autenticado"'* ]] && ok "E6  título em português" || falha "E6  corpo '$corpo'"
+
+pedir /v3/api-docs
+esperar_status "E7  GET /v3/api-docs" 200
+
+pedir /swagger-ui.html
+esperar_status "E8  GET /swagger-ui.html" "200|302"
+
+pedir /videos/inexistente.m3u8
+esperar_status "E9  GET /videos/inexistente.m3u8 sem token" 401
+pedir /videos/inexistente.m3u8 -H 'Authorization: Bearer qualquer'
+esperar_status "E9  GET /videos/inexistente.m3u8 com token inválido" 401
+
+pedir /videos/
+esperar_status "E10 GET /videos/" 401
+pedir /covers/
+esperar_status "E10 GET /covers/" "403|404"
+[[ "$corpo" != *"Index of"* ]] && ok "E10 /covers/ sem listagem" || falha "E10 /covers/ listou a pasta"
+
+pedir /covers/inexistente.jpg
+esperar_status "E11 GET /covers/inexistente.jpg" 404
+
+cabecalhos=$(curl -s -D - -o /dev/null "$base/" || true)
+for cabecalho in 'X-Content-Type-Options: nosniff' 'Referrer-Policy: same-origin' 'Content-Security-Policy:'; do
+    grep -qi "^$cabecalho" <<<"$cabecalhos" && ok "cabeçalho $cabecalho" || falha "falta o cabeçalho $cabecalho"
+done
+if grep -qiE '^server: nginx/[0-9]' <<<"$cabecalhos"; then falha "Server revela a versão do nginx"; else ok "Server sem versão"; fi
+
+if ((falhas > 0)); then
+    echo "$falhas verificação(ões) falharam"
+    exit 1
+fi
+echo "todas as verificações passaram"

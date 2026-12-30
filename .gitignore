@@ -19,6 +19,9 @@ samples/
 *.mov
 *.webm
 
+# artefatos gerados por ferramentas fora do maven (ex.: processador do spring modulith na ide)
+build/
+
 # sistema e ide
 .DS_Store
 .vscode/
