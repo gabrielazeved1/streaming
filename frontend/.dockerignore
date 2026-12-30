@@ -1,0 +1,11 @@
+# lista de permissão: só entra na construção o que a imagem precisa
+*
+!package.json
+!package-lock.json
+!angular.json
+!tsconfig.json
+!tsconfig.app.json
+!.postcssrc.json
+!public/
+!src/
+!nginx/

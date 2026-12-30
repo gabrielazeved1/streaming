@@ -1,0 +1,6 @@
+# lista de permissão: só entra na construção o que a imagem precisa
+*
+!.mvn/
+!mvnw
+!pom.xml
+!src/main/
