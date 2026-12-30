@@ -27,6 +27,19 @@ Visão técnica do Streaming. As decisões, com alternativas e consequências, e
 
 **Regra principal:** os bytes de vídeo nunca passam pela API nem ficam no banco. O backend só decide quem pode assistir; o Nginx entrega ([ADR-0003](adr/0003-entrega-de-video-pelo-nginx.md)).
 
+## Rotas da borda
+
+O Nginx de borda nasce da imagem do frontend: o mesmo contêiner serve o Angular e faz o proxy ([ADR-0008](adr/0008-execucao-em-conteineres.md)). Só ele publica porta, e só no `127.0.0.1`.
+
+| Caminho | Destino | Acesso |
+| ------- | ------- | ------ |
+| `/` e rotas do Angular | arquivos estáticos (fallback para `index.html`) | público |
+| `/api/`, `/v3/api-docs`, `/swagger-ui` | backend | API exige token; documentação pública |
+| `/actuator/health` | backend | público, só `{"status":"UP"}` ou `DOWN` |
+| `/actuator/*`, `/internal/*` | — | 404 na borda |
+| `/videos/` | volume `media/movies/` | `auth_request` no backend; nega tudo até a fase de player |
+| `/covers/` | volume `media/covers/` | público |
+
 ## Módulos do backend
 
 Pacote raiz `com.streaming`, verificado pelo Spring Modulith ([ADR-0001](adr/0001-monolito-modular.md)).
