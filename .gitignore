@@ -1,0 +1,25 @@
+# documentação de trabalho e ferramentas de ia ficam só na máquina
+CLAUDE.md
+.claude/
+.specify/
+specs/
+docs/*
+!docs/ARCHITECTURE.md
+!docs/adr/
+
+# segredos
+.env
+.env.*
+!.env.example
+
+# vídeos nunca vão para o git
+samples/
+*.mp4
+*.mkv
+*.mov
+*.webm
+
+# sistema e ide
+.DS_Store
+.vscode/
+.idea/
