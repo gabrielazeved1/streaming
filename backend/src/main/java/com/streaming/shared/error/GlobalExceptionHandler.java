@@ -8,12 +8,16 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -44,6 +48,42 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             problem.setProperty("errors", fieldErrors(exception));
         }
         return response;
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException exception,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ResponseEntity<Object> response = super.handleHandlerMethodValidationException(exception, headers, status,
+                request);
+        if (response != null && response.getBody() instanceof ProblemDetail problem) {
+            // o detalhe desta exceção vem do reason fixo "Validation failure", que vence a chave de mensagem
+            MessageSource messages = getMessageSource();
+            if (messages != null) {
+                problem.setDetail(messages.getMessage("problemDetail." + HandlerMethodValidationException.class.getName(),
+                        null, problem.getDetail(), LocaleContextHolder.getLocale()));
+            }
+            problem.setProperty("errors", parameterErrors(exception));
+        }
+        return response;
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        ResponseEntity<Object> response = super.handleTypeMismatch(exception, headers, status, request);
+        if (response != null && response.getBody() instanceof ProblemDetail problem) {
+            problem.setProperty("errors", List.of(new FieldError(exception.getPropertyName(), "Informe um número inteiro.")));
+        }
+        return response;
+    }
+
+    private static List<FieldError> parameterErrors(HandlerMethodValidationException exception) {
+        return exception.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream()
+                        .map(error -> new FieldError(result.getMethodParameter().getParameterName(),
+                                error.getDefaultMessage())))
+                .sorted(Comparator.comparing(FieldError::field).thenComparing(FieldError::message))
+                .toList();
     }
 
     private static List<FieldError> fieldErrors(MethodArgumentNotValidException exception) {

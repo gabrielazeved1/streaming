@@ -40,6 +40,28 @@ A stack sobe com duas contas prontas para testar:
 
 Elas só existem no modo de desenvolvimento (perfil `dev`, ativado pelo `compose.yaml` e pelo `spring-boot:test-run`). Quem se cadastra pela tela sempre vira usuário comum.
 
+## Filmes de exemplo
+
+No mesmo perfil `dev`, o catálogo nasce com 13 filmes livres: 12 disponíveis e *A General*, que fica em rascunho para mostrar que só filmes prontos aparecem. Por enquanto eles não têm capa nem vídeo: a capa chega com o envio pelo administrador e o vídeo com o player.
+
+| Título | Ano | Autoria | Licença |
+| ------ | --- | ------- | ------- |
+| Viagem à Lua | 1902 | Georges Méliès | domínio público |
+| O Gabinete do Dr. Caligari | 1920 | Robert Wiene | domínio público |
+| Nosferatu | 1922 | F. W. Murnau | domínio público |
+| Sherlock Jr. | 1924 | Buster Keaton | domínio público |
+| Em Busca do Ouro (versão muda) | 1925 | Charles Chaplin | domínio público |
+| O Encouraçado Potemkin | 1925 | Sergei Eisenstein | domínio público |
+| A General | 1926 | Buster Keaton e Clyde Bruckman | domínio público |
+| Metropolis | 1927 | Fritz Lang | domínio público |
+| Um Homem com uma Câmera | 1929 | Dziga Vertov | domínio público |
+| Big Buck Bunny | 2008 | Blender Foundation | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Caminandes: Llamigos | 2016 | Blender Foundation | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Hero | 2018 | Blender Studio | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Sprite Fright | 2021 | Blender Studio | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+Os clássicos foram lançados até 1930 e estão em domínio público no Brasil (obra audiovisual, 70 anos após a publicação) e nos EUA. As sinopses foram escritas para este projeto. A classificação indicativa é ilustrativa, atribuída para a demonstração, e não é a oficial.
+
 ## Desenvolvimento
 
 Pré-requisitos: JDK 21, Node 26 e Docker aberto (os testes usam PostgreSQL real via Testcontainers).

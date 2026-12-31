@@ -1,43 +1,102 @@
-<main class="relative flex min-h-screen flex-col items-center justify-center gap-10 bg-zinc-950 px-6 text-zinc-100">
-  <nav class="absolute top-0 right-0 flex items-center gap-4 p-6 text-sm">
-    @if (isAdmin) {
-      <a routerLink="/admin" class="text-amber-300 hover:underline">Área administrativa</a>
-    }
-    <button type="button" data-action="logout" (click)="logout()" class="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100">
-      Sair
-    </button>
-  </nav>
-
-  <header class="flex flex-col items-center gap-3 text-center">
-    <h1 class="text-5xl font-semibold tracking-tight sm:text-6xl">
-      Stream<span class="text-amber-400">ing</span>
-    </h1>
-    <p class="text-xl text-zinc-200">Olá, {{ name() }}</p>
-    <p class="max-w-md text-zinc-400">O catálogo chega na próxima fase. Por enquanto, confira se o serviço está no ar.</p>
+<main class="min-h-screen bg-zinc-950 px-4 pb-12 text-zinc-100 sm:px-6">
+  <header class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 py-6">
+    <div class="flex items-baseline gap-4">
+      <h1 class="text-3xl font-semibold tracking-tight">Stream<span class="text-amber-400">ing</span></h1>
+      <p class="text-zinc-300">Olá, {{ name() }}</p>
+    </div>
+    <nav class="flex items-center gap-4 text-sm">
+      @if (isAdmin) {
+        <a routerLink="/admin" class="text-amber-300 hover:underline">Área administrativa</a>
+      }
+      <button type="button" data-action="logout" (click)="logout()" class="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100">
+        Sair
+      </button>
+    </nav>
   </header>
 
-  <section class="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6" aria-live="polite">
-    @switch (status()) {
-      @case ('checking') {
-        <p class="flex items-center gap-3 text-zinc-300">
-          <span class="size-3 animate-pulse rounded-full bg-zinc-500"></span>
-          Verificando o serviço…
-        </p>
-      }
-      @case ('available') {
-        <p class="flex items-center gap-3 font-medium text-emerald-300">
-          <span class="size-3 rounded-full bg-emerald-400"></span>
-          Serviço disponível
-        </p>
-      }
-      @case ('unavailable') {
-        <p class="flex items-center gap-3 font-medium text-amber-300">
-          <span class="size-3 rounded-full bg-amber-400"></span>
-          Serviço indisponível
-        </p>
-        <p class="mt-2 text-sm text-zinc-400">
-          Não conseguimos falar com o servidor agora. Tente de novo em instantes.
-        </p>
+  <form role="search" class="mx-auto mb-6 flex max-w-7xl flex-col gap-3 sm:flex-row" (submit)="$event.preventDefault()">
+    <label class="flex-1">
+      <span class="sr-only">Buscar por título</span>
+      <input
+        type="search"
+        maxlength="100"
+        placeholder="Buscar por título"
+        [value]="query().search"
+        (input)="onSearchInput($any($event.target).value)"
+        class="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+      />
+    </label>
+    <label>
+      <span class="sr-only">Gênero</span>
+      <select
+        (change)="onGenreChange($any($event.target).value)"
+        class="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-amber-400 focus:outline-none sm:w-56"
+      >
+        <option value="" [selected]="query().genreId === null">Todos os gêneros</option>
+        @for (genre of genres(); track genre.id) {
+          <option [value]="genre.id" [selected]="query().genreId === genre.id">{{ genre.name }}</option>
+        }
+      </select>
+    </label>
+  </form>
+
+  <section class="mx-auto max-w-7xl" aria-live="polite">
+    @let current = state();
+    @if (current.status === 'loading') {
+      <ul aria-busy="true" class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+        @for (item of placeholders; track item) {
+          <li class="aspect-[2/3] animate-pulse rounded-lg bg-zinc-800"></li>
+        }
+      </ul>
+    } @else if (current.status === 'error') {
+      <div class="flex flex-col items-center gap-4 py-16 text-center">
+        <p class="text-zinc-300">Não conseguimos carregar o catálogo agora. Tente de novo em instantes.</p>
+        <button type="button" (click)="tryAgain()" class="rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300">
+          Tentar de novo
+        </button>
+      </div>
+    } @else {
+      @let page = current.page;
+      @if (page.content.length === 0) {
+        <div class="flex flex-col items-center gap-4 py-16 text-center text-zinc-300">
+          @if (page.totalElements > 0) {
+            <p>Nenhum filme encontrado nesta página.</p>
+            <a routerLink="/" data-action="first-page" class="text-amber-300 hover:underline">Voltar à primeira página</a>
+          } @else if (hasFilters()) {
+            <p>Nenhum filme encontrado para essa busca.</p>
+            <button type="button" (click)="clearFilters()" class="rounded-lg border border-zinc-700 px-3 py-1.5 hover:border-zinc-500">Limpar filtros</button>
+          } @else {
+            <p>Nenhum filme disponível no momento.</p>
+          }
+        </div>
+      } @else {
+        <ul class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          @for (movie of page.content; track movie.id) {
+            <li>
+              <a
+                data-movie
+                [routerLink]="['/filmes', movie.id]"
+                [state]="{ catalogUrl: router.url }"
+                class="group flex flex-col gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-amber-400"
+              >
+                <app-movie-cover [title]="movie.title" [coverUrl]="movie.coverUrl" class="transition group-hover:opacity-80" />
+                <span class="truncate text-sm text-zinc-200">{{ movie.title }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+
+        @if (page.totalPages > 1) {
+          <nav aria-label="Paginação" class="mt-8 flex items-center justify-center gap-4 text-sm">
+            <button type="button" [disabled]="page.page === 0" (click)="goToPage(page.page - 1)" class="rounded-lg border border-zinc-700 px-3 py-1.5 enabled:hover:border-zinc-500 disabled:opacity-40">
+              Anterior
+            </button>
+            <span class="text-zinc-400">Página {{ page.page + 1 }} de {{ page.totalPages }}</span>
+            <button type="button" [disabled]="page.page + 1 >= page.totalPages" (click)="goToPage(page.page + 1)" class="rounded-lg border border-zinc-700 px-3 py-1.5 enabled:hover:border-zinc-500 disabled:opacity-40">
+              Próxima
+            </button>
+          </nav>
+        }
       }
     }
   </section>

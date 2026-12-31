@@ -81,6 +81,29 @@ Angular                         backend (identity)                     PostgreSQ
 - **Frontend**: o interceptor manda o token só para `/api/v1`. Com a sessão vencida, ele nem envia o pedido e leva ao login com o aviso de sessão expirada. Num 401 de um pedido que levou token, encerra a sessão; num 403, mostra "acesso negado". Os guards cuidam só da navegação; quem autoriza é o servidor.
 - **Usuários de exemplo**: o perfil `dev`, ativado pelo Compose, cria um admin e um usuário comum com as credenciais do README.
 
+### Catálogo
+
+```
+Angular                         backend (catalog)                      PostgreSQL
+  │ GET /api/v1/movies?search=&genreId=&page=&size=
+  │                                 status = READY
+  │                                 AND lower(unaccent) LIKE ───────────► movies
+  │                                 AND EXISTS (movie_genres) ─────────► movie_genres
+  │ ◄── 200 {content, page, size, totalElements, totalPages}
+  │ GET /api/v1/movies/{id}   ────► READY e id, senão 404
+  │ GET /api/v1/genres        ────► ordem alfabética (collation pt-BR) ─► genres
+  │
+  │ <img src="/covers/..."> ───────────────────────────────► borda (Nginx) ► volume media/covers/
+```
+
+- **Visibilidade** (RN04): o catálogo mostra só filmes `READY`, para qualquer papel, inclusive o admin. Um filme em outro estado devolve o mesmo 404 de um id inexistente, então a resposta não revela o que existe em preparação.
+- **Busca**: o termo é aparado, os curingas `%`, `_` e `\` viram texto comum e a comparação passa por `unaccent` e `lower`, para que "camera" encontre "Câmera". O filtro por gênero usa `EXISTS` em vez de `JOIN`: um filme com três gêneros aparece uma vez só e o total da página fica certo.
+- **Ordem estável**: do mais novo para o mais antigo por `created_at`, com o `id` desempatando, para que nenhum filme repita ou suma entre páginas. O índice `(status, created_at DESC, id DESC)` cobre essa ordem. Os gêneros usam a collation ICU `pt-BR-x-icu`, porque a libc do PostgreSQL Alpine compara bytes e poria "Ação" depois de "Terror".
+- **Paginação**: `page` a partir de 0 e `size` de 1 a 100 (acima disso, vale 100). Parâmetros inválidos dão 400 em Problem Details, com a lista `errors` por campo.
+- **Capa**: o banco guarda só `cover_path`. A API monta `coverUrl` com `streaming.media.public-base-url` + `/` + `cover_path`; vazio significa mesma origem, e a borda serve `/covers/` direto do volume ([ADR-0006](adr/0006-armazenamento-atras-de-interface.md)). Sem capa, o Angular mostra um quadro neutro com o título.
+- **Frontend**: a busca, o gênero e a página vivem no endereço (`?busca=&genero=&pagina=`), então voltar, recarregar e compartilhar o link mantêm o estado. A busca espera 300 ms sem digitação e substitui a entrada do histórico; o detalhe recebe o endereço do catálogo no estado da navegação para o "Voltar".
+- **Filmes de exemplo**: o perfil `dev` cria 13 filmes livres (12 `READY` e um `DRAFT`), sem capa nem duração. O seeder só insere o que falta, pelo título, então reiniciar não duplica nada.
+
 ### Assistir a um filme
 
 ```
