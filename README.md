@@ -10,8 +10,10 @@ Plataforma de vídeo sob demanda feita para portfólio: catálogo, login, upload
 | ---- | -------- |
 | 1. Fundação: stack com um comando, borda Nginx, segurança fechada por padrão, CI | ✅ concluída |
 | 2. Autenticação: cadastro, login, papéis e área de admin protegida | ✅ concluída |
-| 3. Catálogo | próxima |
-| 4. Player · 5. Continuar assistindo · 6. Upload e conversão · 7. Acabamento | planejadas |
+| 3. Catálogo: lista com busca e filtro por gênero, detalhes do filme | ✅ concluída |
+| 4. Player: vídeo protegido na borda, player adaptativo com hls.js, conversão manual para HLS | ✅ concluída |
+| 5. Continuar assistindo | próxima |
+| 6. Upload e conversão · 7. Acabamento | planejadas |
 
 ## Como rodar
 
@@ -23,7 +25,7 @@ cp .env.example .env                 # troque DB_PASSWORD e JWT_SECRET (openssl 
 docker compose up -d --build --wait  # db, backend e web
 ```
 
-Abra <http://localhost:8080>. Para conferir as rotas da borda: `scripts/verificar-borda.sh`.
+Abra <http://localhost:8080>. Para conferir as rotas da borda: `scripts/verificar-borda.sh`. Para testar a conversão de vídeo de ponta a ponta: `scripts/verificar-conversao.sh`.
 
 Para parar: `docker compose down` (mantém os dados) ou `docker compose down -v` (apaga banco e mídia).
 
@@ -42,7 +44,7 @@ Elas só existem no modo de desenvolvimento (perfil `dev`, ativado pelo `compose
 
 ## Filmes de exemplo
 
-No mesmo perfil `dev`, o catálogo nasce com 13 filmes livres: 12 disponíveis e *A General*, que fica em rascunho para mostrar que só filmes prontos aparecem. Por enquanto eles não têm capa nem vídeo: a capa chega com o envio pelo administrador e o vídeo com o player.
+No mesmo perfil `dev`, o catálogo nasce com 13 filmes livres: 12 disponíveis e *A General*, que fica em rascunho para mostrar que só filmes prontos aparecem. Eles nascem sem capa nem vídeo: os 4 curtas da Blender ganham vídeo seguindo [Vídeos de exemplo](#vídeos-de-exemplo), e a capa chega com o envio pelo administrador.
 
 | Título | Ano | Autoria | Licença |
 | ------ | --- | ------- | ------- |
@@ -79,12 +81,30 @@ npx ng serve                  # http://localhost:4200, encaminha /api para a 808
 
 ## Vídeos de exemplo
 
+Os 4 curtas da Blender do catálogo de exemplo podem ser assistidos de verdade. Com a stack de pé:
+
 ```bash
-scripts/baixar-videos-exemplo.sh            # os três filmes, ~2 GB
-scripts/baixar-videos-exemplo.sh bbb        # só o Big Buck Bunny, ~275 MB
+scripts/baixar-videos-exemplo.sh            # os quatro, ~580 MB
+scripts/baixar-videos-exemplo.sh hero       # só um: bbb, llamigos, hero ou sprite
+
+scripts/converter-video.sh samples/bbb_sunflower_1080p_30fps_normal.mp4 "Big Buck Bunny"
+scripts/converter-video.sh samples/caminandes-llamigos-1080p.mp4 "Caminandes: Llamigos"
+scripts/converter-video.sh samples/hero.mp4 "Hero"
+scripts/converter-video.sh samples/sprite-fright-804p.mp4 "Sprite Fright"
 ```
 
-Os arquivos vão para `samples/`, que o Git ignora.
+O download vai para `samples/`, que o Git ignora, e confere cada arquivo (integridade do zip ou md5) antes de deixá-lo lá. A conversão roda o FFmpeg dentro da imagem do backend, então não precisa de FFmpeg na máquina. Ela gera as qualidades 360p, 720p e 1080p até a resolução do original, liga o vídeo ao filme pelo título (ou pelo id) e faz aparecer o botão "Assistir". Uma conversão por vez; se falhar, o filme fica como estava.
+
+Num Mac com 8 GB, o Big Buck Bunny (10 min 35 s, 1080p) converte em cerca de 4 min e meio, e os quatro juntos em cerca de 12 min. Um filme longo leva bem mais, por isso a conversão tem um tempo limite de 2 h (`CONVERSAO_TEMPO_LIMITE`, em segundos).
+
+| Filme | Arquivo baixado | Fonte | Qualidades |
+| ----- | --------------- | ----- | ---------- |
+| Big Buck Bunny | `bbb_sunflower_1080p_30fps_normal.mp4` | [download oficial da Blender](https://download.blender.org/demo/movies/BBB/) | 360p, 720p, 1080p |
+| Caminandes: Llamigos | `caminandes-llamigos-1080p.mp4` | [Internet Archive](https://archive.org/details/CaminandesLlamigos) | 360p, 720p, 1080p |
+| Hero | `hero.mp4` | [Internet Archive](https://archive.org/details/hero_20260106) | 360p, 720p |
+| Sprite Fright | `sprite-fright-804p.mp4` | [Internet Archive](https://archive.org/details/sprite-fright) | 360p, 720p |
+
+O player é testado só no Firefox; o Safari não é suportado ([ADR-0007](docs/adr/0007-navegador-alvo-firefox.md)).
 
 ## Stack
 
@@ -97,4 +117,4 @@ Java 21 · Spring Boot 4.2 · Spring Modulith · PostgreSQL 17 · FFmpeg/HLS · 
 
 ## Créditos
 
-Só vídeos livres da Blender Foundation: *Big Buck Bunny*, *Sintel* e *Tears of Steel*, sob licença [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/). © Blender Foundation, [blender.org](https://www.blender.org). Os vídeos não ficam no repositório.
+Os vídeos de exemplo são curtas livres da Blender: *Big Buck Bunny* (2008) e *Caminandes: Llamigos* (2016), © Blender Foundation, sob [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); *Hero* (2018) e *Sprite Fright* (2021), © Blender Studio, sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mais em [blender.org](https://www.blender.org). Os vídeos não ficam no repositório.
