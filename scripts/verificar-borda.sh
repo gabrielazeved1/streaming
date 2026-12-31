@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# confere as rotas da borda web contra o contrato specs/001-fundacao/contracts/edge-routes.md
+# confere as rotas da borda web contra os contratos specs/001-fundacao/contracts/edge-routes.md e specs/002-autenticacao/contracts/auth-api.md
+# E13 entra com o admin de exemplo, que só existe com o perfil dev (ativado pelo compose.yaml)
 # uso: scripts/verificar-borda.sh   (usa http://localhost:${WEB_PORT:-8080})
 set -euo pipefail
 
@@ -74,6 +75,21 @@ esperar_status "E10 GET /covers/" "403|404"
 
 pedir /covers/inexistente.jpg
 esperar_status "E11 GET /covers/inexistente.jpg" 404
+
+pedir /api/v1/auth/login -X POST -H 'Content-Type: application/json' --data '{}'
+esperar_status "E12 POST /api/v1/auth/login vazio" 400
+[[ "$tipo" == application/problem+json* ]] && ok "E12 problem+json" || falha "E12 content-type '$tipo'"
+
+pedir /api/v1/auth/login -X POST -H 'Content-Type: application/json' \
+    --data '{"email":"admin@streaming.local","password":"admin12345"}'
+esperar_status "E13 login do admin de exemplo" 200
+token=$(sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p' <<<"$corpo")
+if [[ -n "$token" ]]; then
+    pedir /videos/inexistente.m3u8 -H "Authorization: Bearer $token"
+    esperar_status "E13 GET /videos/ com token válido, antes da fase do player" 403
+else
+    falha "E13 login não devolveu accessToken"
+fi
 
 cabecalhos=$(curl -s -D - -o /dev/null "$base/" || true)
 for cabecalho in 'X-Content-Type-Options: nosniff' 'Referrer-Policy: same-origin' 'Content-Security-Policy:'; do
