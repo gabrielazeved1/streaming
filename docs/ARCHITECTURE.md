@@ -40,6 +40,8 @@ O Nginx de borda nasce da imagem do frontend: o mesmo contêiner serve o Angular
 | `/videos/` | volume `media/movies/` | `auth_request` no backend; nega tudo até a fase de player (401 sem token, 403 com token) |
 | `/covers/` | volume `media/covers/` | público |
 
+A CSP da borda (`script-src 'self'`) bloqueia script inline. Por isso o build do Angular não embute o CSS crítico: esse recurso carrega a folha de estilo com `media="print"` e depende de um script inline para ativá-la.
+
 ## Módulos do backend
 
 Pacote raiz `com.streaming`, verificado pelo Spring Modulith ([ADR-0001](adr/0001-monolito-modular.md)).

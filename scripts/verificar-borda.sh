@@ -33,6 +33,9 @@ echo "borda: $base"
 pedir /
 esperar_status "E1  GET /" 200
 [[ "$corpo" == *"<app-root"* ]] && ok "E1  devolve a aplicação" || falha "E1  não devolveu a aplicação"
+# a csp bloqueia script inline, então nada na página pode depender de um
+[[ "$corpo" != *"<script>"* ]] && ok "E1  sem script inline" || falha "E1  tem script inline, que a CSP bloqueia"
+[[ "$corpo" != *'media="print"'* ]] && ok "E1  folha de estilo carregada direto" || falha "E1  folha de estilo presa em media=print"
 
 pedir /qualquer/rota/do/front
 esperar_status "E2  GET /qualquer/rota/do/front" 200
