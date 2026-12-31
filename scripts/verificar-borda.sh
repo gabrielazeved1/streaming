@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # confere as rotas da borda web contra os contratos de specs/001-fundacao, specs/002-autenticacao e specs/003-catalogo
 # E13 e E15 dependem do admin e dos filmes de exemplo, que só existem com o perfil dev (ativado pelo compose.yaml)
+# E17 para o backend por alguns segundos e o sobe de novo, por isso precisa do docker compose deste repositório
 # uso: scripts/verificar-borda.sh   (usa http://localhost:${WEB_PORT:-8080})
 set -euo pipefail
 
 base="http://localhost:${WEB_PORT:-8080}"
+raiz=$(cd "$(dirname "$0")/.." && pwd)
 falhas=0
 
 ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
@@ -116,6 +118,15 @@ for cabecalho in 'X-Content-Type-Options: nosniff' 'Referrer-Policy: same-origin
 done
 if grep -qiE '^server: nginx/[0-9]' <<<"$cabecalhos"; then falha "Server revela a versão do nginx"; else ok "Server sem versão"; fi
 
+# com o backend fora, a borda ainda guarda o ip dele por alguns segundos e precisa desistir logo da conexão
+docker compose --project-directory "$raiz" stop backend >/dev/null 2>&1
+medida=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 20 "$base/api/v1/movies") || medida="000 20"
+docker compose --project-directory "$raiz" start backend >/dev/null 2>&1
+docker compose --project-directory "$raiz" up -d --wait >/dev/null 2>&1
+status=${medida%% *}
+segundos=${medida#* }
+esperar_status "E17 GET /api/v1/movies com o backend parado" "502|504"
+if awk -v s="$segundos" 'BEGIN { exit !(s < 10) }'; then ok "E17 respondeu em ${segundos}s"; else falha "E17 demorou ${segundos}s (esperado menos de 10s)"; fi
 
 if ((falhas > 0)); then
     echo "$falhas verificação(ões) falharam"
