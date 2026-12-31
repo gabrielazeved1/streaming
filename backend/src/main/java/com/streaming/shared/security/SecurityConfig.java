@@ -31,7 +31,8 @@ class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PublicPathsBearerTokenResolver.PUBLIC_PATHS).permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        // até a fase do player criar /internal/video-access, a borda nega /videos/ com 403 e não 500
+                        // a borda consulta esta rota a cada arquivo de vídeo, e o resto de /internal segue fechado
+                        .requestMatchers("/internal/video-access").authenticated()
                         .requestMatchers("/internal/**").denyAll()
                         .anyRequest().authenticated())
                 .build();
