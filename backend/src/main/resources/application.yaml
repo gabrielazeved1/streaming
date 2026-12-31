@@ -40,3 +40,4 @@ streaming:
   security:
     jwt:
       secret: ${JWT_SECRET:}
+      ttl: PT4H
