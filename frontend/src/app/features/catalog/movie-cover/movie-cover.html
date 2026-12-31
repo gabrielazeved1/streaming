@@ -1,0 +1,17 @@
+@if (coverUrl() && !failed()) {
+  <img
+    [src]="coverUrl()"
+    [alt]="'Capa de ' + title()"
+    loading="lazy"
+    (error)="failed.set(true)"
+    class="aspect-[2/3] w-full rounded-lg bg-zinc-800 object-cover"
+  />
+} @else {
+  <div
+    role="img"
+    [attr.aria-label]="title()"
+    class="flex aspect-[2/3] w-full items-end rounded-lg bg-gradient-to-br from-zinc-700 via-zinc-800 to-amber-950 p-3"
+  >
+    <span class="line-clamp-3 text-sm font-semibold text-zinc-100">{{ title() }}</span>
+  </div>
+}
