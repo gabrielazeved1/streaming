@@ -38,6 +38,8 @@ services:
       SPRING_DATASOURCE_USERNAME: ${DB_USER:?defina DB_USER no .env}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
+      # cria os usuários de exemplo do README; a stack existe para demonstração local
+      SPRING_PROFILES_ACTIVE: dev
     volumes:
       - media:/data/media
     depends_on:
