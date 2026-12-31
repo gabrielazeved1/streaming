@@ -37,6 +37,11 @@
               <li class="rounded-full bg-zinc-800 px-3 py-1 text-zinc-200">{{ genre.name }}</li>
             }
           </ul>
+          @if (movie.hasVideo) {
+            <a [routerLink]="['/filmes', movie.id, 'assistir']" data-action="watch" class="self-start rounded-lg bg-amber-400 px-5 py-2 font-medium text-zinc-950 hover:bg-amber-300">Assistir</a>
+          } @else {
+            <p data-video-unavailable class="text-sm text-zinc-400">Vídeo ainda não disponível.</p>
+          }
           <p class="max-w-prose leading-relaxed text-zinc-300">{{ movie.synopsis }}</p>
         </div>
       </article>

@@ -18,6 +18,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/home/home').then((m) => m.Home),
   },
   {
+    path: 'filmes/:id/assistir',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/catalog/movie-player/movie-player').then((m) => m.MoviePlayer),
+  },
+  {
     path: 'filmes/:id',
     canActivate: [authGuard],
     loadComponent: () => import('./features/catalog/movie-detail/movie-detail').then((m) => m.MovieDetail),

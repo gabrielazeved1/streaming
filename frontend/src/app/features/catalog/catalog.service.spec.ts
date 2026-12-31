@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
-import { Genre, MovieDetail, MovieSummary, Page } from './catalog.models';
+import { Genre, MovieDetail, MovieSummary, Page, Playback } from './catalog.models';
 import { CatalogService } from './catalog.service';
 
 const emptyPage: Page<MovieSummary> = { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
@@ -41,11 +41,18 @@ describe('CatalogService', () => {
   it('gets a movie by id', async () => {
     const movie: MovieDetail = {
       id: 7, title: 'Metropolis', synopsis: 'Cidade do futuro.', releaseYear: 1927, ageRating: '12',
-      durationSeconds: null, genres: [], coverUrl: null,
+      durationSeconds: null, genres: [], coverUrl: null, hasVideo: false,
     };
     const result = firstValueFrom(service.getMovie(7));
     http.expectOne('/api/v1/movies/7').flush(movie);
     expect(await result).toEqual(movie);
+  });
+
+  it('gets the playback data of a movie', async () => {
+    const playback: Playback = { title: 'Big Buck Bunny', hlsUrl: '/videos/movies/10/master.m3u8', durationSeconds: 635 };
+    const result = firstValueFrom(service.getPlayback(10));
+    http.expectOne('/api/v1/movies/10/playback').flush(playback);
+    expect(await result).toEqual(playback);
   });
 
   it('lists all genres in a single page', async () => {

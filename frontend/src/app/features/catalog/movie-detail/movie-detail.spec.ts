@@ -20,6 +20,7 @@ const metropolis: MovieDetailModel = {
   durationSeconds: 5400,
   genres: [{ id: 6, name: 'Drama' }, { id: 8, name: 'Ficção científica' }],
   coverUrl: null,
+  hasVideo: true,
 };
 
 describe('MovieDetail', () => {
@@ -69,9 +70,21 @@ describe('MovieDetail', () => {
     expect(harness.routeNativeElement!.querySelector('[data-duration]')).toBeNull();
   });
 
-  it('has no watch button in this phase', async () => {
+  it('offers the watch button when the movie has video', async () => {
     const harness = await render();
-    expect(text(harness)).not.toContain('Assistir');
+    const watch = harness.routeNativeElement!.querySelector<HTMLAnchorElement>('a[data-action=watch]');
+    expect(watch?.textContent?.trim()).toBe('Assistir');
+    expect(watch?.getAttribute('href')).toBe('/filmes/8/assistir');
+    expect(harness.routeNativeElement!.querySelector('[data-video-unavailable]')).toBeNull();
+  });
+
+  it('says the video is not available yet instead of the button when the movie has no video', async () => {
+    getMovie.mockReturnValue(of({ ...metropolis, hasVideo: false }));
+    const harness = await render();
+    expect(harness.routeNativeElement!.querySelector('[data-video-unavailable]')?.textContent?.trim()).toBe(
+      'Vídeo ainda não disponível.',
+    );
+    expect(harness.routeNativeElement!.querySelector('a[data-action=watch]')).toBeNull();
   });
 
   it('goes back to the catalog address it came from', async () => {
