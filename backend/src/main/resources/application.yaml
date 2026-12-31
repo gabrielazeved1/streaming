@@ -37,6 +37,9 @@ management:
         enabled: false
 
 streaming:
+  media:
+    # vazio = mesma origem; a borda serve /covers/ direto do volume de mídia
+    public-base-url: ""
   security:
     jwt:
       secret: ${JWT_SECRET:}
