@@ -9,8 +9,9 @@ Plataforma de vídeo sob demanda feita para portfólio: catálogo, login, upload
 | Fase | Situação |
 | ---- | -------- |
 | 1. Fundação: stack com um comando, borda Nginx, segurança fechada por padrão, CI | ✅ concluída |
-| 2. Autenticação | próxima |
-| 3. Catálogo · 4. Player · 5. Continuar assistindo · 6. Upload e conversão · 7. Acabamento | planejadas |
+| 2. Autenticação: cadastro, login, papéis e área de admin protegida | ✅ concluída |
+| 3. Catálogo | próxima |
+| 4. Player · 5. Continuar assistindo · 6. Upload e conversão · 7. Acabamento | planejadas |
 
 ## Como rodar
 
@@ -27,6 +28,17 @@ Abra <http://localhost:8080>. Para conferir as rotas da borda: `scripts/verifica
 Para parar: `docker compose down` (mantém os dados) ou `docker compose down -v` (apaga banco e mídia).
 
 **Navegador alvo:** Firefox. O Chrome deve funcionar, mas não é testado. O Safari não é suportado ([ADR-0007](docs/adr/0007-navegador-alvo-firefox.md)).
+
+## Usuários de exemplo
+
+A stack sobe com duas contas prontas para testar:
+
+| E-mail | Senha | Papel |
+| ------ | ----- | ----- |
+| `admin@streaming.local` | `admin12345` | administrador |
+| `usuario@streaming.local` | `usuario12345` | usuário comum |
+
+Elas só existem no modo de desenvolvimento (perfil `dev`, ativado pelo `compose.yaml` e pelo `spring-boot:test-run`). Quem se cadastra pela tela sempre vira usuário comum.
 
 ## Desenvolvimento
 

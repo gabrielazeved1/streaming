@@ -34,10 +34,10 @@ O Nginx de borda nasce da imagem do frontend: o mesmo contêiner serve o Angular
 | Caminho | Destino | Acesso |
 | ------- | ------- | ------ |
 | `/` e rotas do Angular | arquivos estáticos (fallback para `index.html`) | público |
-| `/api/`, `/v3/api-docs`, `/swagger-ui` | backend | API exige token; documentação pública |
+| `/api/`, `/v3/api-docs`, `/swagger-ui` | backend | API exige token, exceto cadastro e login; `/api/v1/admin/**` só para ADMIN; documentação pública |
 | `/actuator/health` | backend | público, só `{"status":"UP"}` ou `DOWN` |
 | `/actuator/*`, `/internal/*` | — | 404 na borda |
-| `/videos/` | volume `media/movies/` | `auth_request` no backend; nega tudo até a fase de player |
+| `/videos/` | volume `media/movies/` | `auth_request` no backend; nega tudo até a fase de player (401 sem token, 403 com token) |
 | `/covers/` | volume `media/covers/` | público |
 
 ## Módulos do backend
@@ -58,6 +58,26 @@ catalog  ←  playback, media
 ```
 
 ## Fluxos principais
+
+### Autenticação
+
+```
+Angular                         backend (identity)                     PostgreSQL
+  │ POST /api/v1/auth/login ──────► confere a senha (BCrypt) ─────────► users
+  │ ◄── 200 {accessToken, expiresAt, user}
+  │     guarda a sessão no localStorage
+  │
+  │ GET /api/v1/... + Authorization: Bearer <token>
+  │                                 o resource server valida a assinatura HS256 e o exp
+  │                                 papel vem da claim role (ROLE_ADMIN | ROLE_USER)
+```
+
+- **Token** ([ADR-0004](adr/0004-autenticacao-jwt.md)): JWT HS256 de 4 horas, sem refresh token. Claims `sub` (id), `email`, `role`, `iat` e `exp`. A chave vem só de `JWT_SECRET`.
+- **Onde mora cada peça**: `identity` emite o token e expõe o `JwtDecoder` como bean; `shared` liga o resource server e as regras de rota usando só tipos do Spring, sem importar `identity`.
+- **Regras**: cadastro, login, saúde e documentação são públicos e **ignoram** o cabeçalho `Authorization`, para que um token vencido não impeça o login. `/api/v1/admin/**` exige ADMIN, inclusive nas rotas que ainda não existem. `/internal/**` fica negado até a fase do player.
+- **Erros**: 401 e 403 em Problem Details. O login com e-mail inexistente e o com senha errada devolvem o mesmo corpo e custam o mesmo tempo, porque o e-mail inexistente também passa por uma comparação BCrypt.
+- **Frontend**: o interceptor manda o token só para `/api/v1`. Com a sessão vencida, ele nem envia o pedido e leva ao login com o aviso de sessão expirada. Num 401 de um pedido que levou token, encerra a sessão; num 403, mostra "acesso negado". Os guards cuidam só da navegação; quem autoriza é o servidor.
+- **Usuários de exemplo**: o perfil `dev`, ativado pelo Compose, cria um admin e um usuário comum com as credenciais do README.
 
 ### Assistir a um filme
 
