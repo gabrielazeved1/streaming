@@ -80,6 +80,25 @@ class MovieDetailIntegrationTest {
     }
 
     @Test
+    void shouldSayThatTheMovieHasVideoWithoutExposingThePath() throws Exception {
+        long id = data.movieWithVideo("Big Buck Bunny", "READY", BASE, 635, "Animação");
+
+        detail(id, USER_TOKEN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasVideo").value(true))
+                .andExpect(jsonPath("$.hlsPath").doesNotExist());
+    }
+
+    @Test
+    void shouldSayThatTheMovieHasNoVideo() throws Exception {
+        long id = data.movie("Metropolis", "READY", BASE, "Drama");
+
+        detail(id, USER_TOKEN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasVideo").value(false));
+    }
+
+    @Test
     void shouldAnswerNotFoundForMissingMovie() throws Exception {
         detail(999_999, USER_TOKEN)
                 .andExpect(status().isNotFound())

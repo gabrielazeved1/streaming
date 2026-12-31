@@ -26,6 +26,15 @@ public final class CatalogTestData {
         return movie(title, status, createdAt, 2000, "L", null, null, genres);
     }
 
+    // o caminho segue o layout por id que o comando de conversão grava
+    public long movieWithVideo(String title, String status, Instant createdAt, Integer durationSeconds,
+            String... genres) {
+        long id = movie(title, status, createdAt, genres);
+        jdbc.update("update movies set hls_path = 'movies/' || id || '/master.m3u8', duration_seconds = ? where id = ?",
+                durationSeconds, id);
+        return id;
+    }
+
     public long movie(String title, String status, Instant createdAt, int releaseYear, String ageRating,
             Integer durationSeconds, String coverPath, String... genres) {
         long id = jdbc.queryForObject("""

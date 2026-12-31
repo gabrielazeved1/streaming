@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# confere as rotas da borda web contra os contratos de specs/001-fundacao, specs/002-autenticacao e specs/003-catalogo
-# E13 e E15 dependem do admin e dos filmes de exemplo, que só existem com o perfil dev (ativado pelo compose.yaml)
+# confere as rotas da borda web contra os contratos de specs/001-fundacao, 002-autenticacao, 003-catalogo e 004-player
+# E13, E15 e E18 dependem do admin e dos filmes de exemplo, que só existem com o perfil dev (ativado pelo compose.yaml)
+# a entrega de um vídeo convertido de verdade fica no verificar-conversao.sh, que cria o vídeo antes
 # E17 para o backend por alguns segundos e o sobe de novo, por isso precisa do docker compose deste repositório
 # uso: scripts/verificar-borda.sh   (usa http://localhost:${WEB_PORT:-8080})
 set -euo pipefail
@@ -67,13 +68,16 @@ esperar_status "E7  GET /v3/api-docs" 200
 pedir /swagger-ui.html
 esperar_status "E8  GET /swagger-ui.html" "200|302"
 
-pedir /videos/inexistente.m3u8
-esperar_status "E9  GET /videos/inexistente.m3u8 sem token" 401
-pedir /videos/inexistente.m3u8 -H 'Authorization: Bearer qualquer'
-esperar_status "E9  GET /videos/inexistente.m3u8 com token inválido" 401
+pedir /videos/movies/1/master.m3u8
+esperar_status "E9  GET /videos/movies/1/master.m3u8 sem token" 401
+pedir /videos/movies/1/master.m3u8 -H 'Authorization: Bearer qualquer'
+esperar_status "E9  GET /videos/movies/1/master.m3u8 com token inválido" 401
 
 pedir /videos/
-esperar_status "E10 GET /videos/" 401
+esperar_status "E10 GET /videos/" 404
+[[ "$corpo" != *"Index of"* ]] && ok "E10 /videos/ sem listagem" || falha "E10 /videos/ listou a pasta"
+pedir /videos/movies/
+esperar_status "E10 GET /videos/movies/ sem token" 401
 pedir /covers/
 esperar_status "E10 GET /covers/" "403|404"
 [[ "$corpo" != *"Index of"* ]] && ok "E10 /covers/ sem listagem" || falha "E10 /covers/ listou a pasta"
@@ -90,8 +94,8 @@ pedir /api/v1/auth/login -X POST -H 'Content-Type: application/json' \
 esperar_status "E13 login do admin de exemplo" 200
 token=$(sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p' <<<"$corpo")
 if [[ -n "$token" ]]; then
-    pedir /videos/inexistente.m3u8 -H "Authorization: Bearer $token"
-    esperar_status "E13 GET /videos/ com token válido, antes da fase do player" 403
+    pedir /videos/movies/999999999/master.m3u8 -H "Authorization: Bearer $token"
+    esperar_status "E13 GET /videos/movies/{inexistente}/master.m3u8 com token válido" 403
 else
     falha "E13 login não devolveu accessToken"
 fi
@@ -108,8 +112,21 @@ if [[ -n "$token" ]]; then
     pedir /api/v1/genres -H "Authorization: Bearer $token"
     esperar_status "E16 GET /api/v1/genres com token" 200
     [[ "$corpo" == *'Animação'* ]] && ok "E16 lista os gêneros" || falha "E16 resposta sem o gênero Animação"
+
+    # se o backend recebesse o caminho cru, autorizaria o filme disponível e o nginx entregaria o outro
+    pedir /api/v1/movies -H "Authorization: Bearer $token"
+    disponivel=$(sed -n 's/^{"content":\[{"id":\([0-9]*\).*/\1/p' <<<"$corpo")
+    if [[ -n "$disponivel" ]]; then
+        pedir "/videos/movies/$disponivel/../999999999/master.m3u8" --path-as-is -H "Authorization: Bearer $token"
+        esperar_status "E18 GET /videos/movies/$disponivel/../999999999/master.m3u8 com token válido" 403
+        # com o caminho cru o backend recusaria o ".." com 403, e com o normalizado autoriza o próprio filme
+        pedir "/videos/movies/$disponivel/../$disponivel/master.m3u8" --path-as-is -H "Authorization: Bearer $token"
+        esperar_status "E18 GET /videos/movies/$disponivel/../$disponivel/master.m3u8 chega normalizado" "200|404"
+    else
+        falha "E18 não achou um filme disponível"
+    fi
 else
-    falha "E15/E16 sem token para consultar o catálogo"
+    falha "E15/E16/E18 sem token para consultar o catálogo"
 fi
 
 cabecalhos=$(curl -s -D - -o /dev/null "$base/" || true)
@@ -117,6 +134,9 @@ for cabecalho in 'X-Content-Type-Options: nosniff' 'Referrer-Policy: same-origin
     grep -qi "^$cabecalho" <<<"$cabecalhos" && ok "cabeçalho $cabecalho" || falha "falta o cabeçalho $cabecalho"
 done
 if grep -qiE '^server: nginx/[0-9]' <<<"$cabecalhos"; then falha "Server revela a versão do nginx"; else ok "Server sem versão"; fi
+# o vídeo do hls.js chega ao <video> por um endereço blob:
+grep -qi "^Content-Security-Policy:.*media-src 'self' blob:" <<<"$cabecalhos" \
+    && ok "E19 CSP com media-src 'self' blob:" || falha "E19 CSP sem media-src 'self' blob:"
 
 # com o backend fora, a borda ainda guarda o ip dele por alguns segundos e precisa desistir logo da conexão
 docker compose --project-directory "$raiz" stop backend >/dev/null 2>&1

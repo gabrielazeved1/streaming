@@ -58,8 +58,8 @@ class TokenValidationIntegrationTest {
 
     // o nginx transforma qualquer resposta diferente de 2xx, 401 e 403 em 500 no auth_request de /videos/
     @Test
-    void shouldDenyInternalRoutesToAnyLoggedInPersonUntilPlaybackExists() throws Exception {
-        getWithToken("/internal/video-access", JwtTestTokens.valid(1, "admin@exemplo.com", "ADMIN"))
+    void shouldDenyOtherInternalRoutesToAnyLoggedInPerson() throws Exception {
+        getWithToken("/internal/qualquer-outra", JwtTestTokens.valid(1, "admin@exemplo.com", "ADMIN"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.title").value("Acesso negado"));
     }

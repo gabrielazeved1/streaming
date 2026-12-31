@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { CatalogQuery } from './catalog-query';
-import { Genre, MovieDetail, MovieSummary, Page } from './catalog.models';
+import { Genre, MovieDetail, MovieSummary, Page, Playback } from './catalog.models';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogService {
@@ -22,6 +22,10 @@ export class CatalogService {
 
   getMovie(id: number): Observable<MovieDetail> {
     return this.http.get<MovieDetail>(`${environment.apiBaseUrl}/movies/${id}`);
+  }
+
+  getPlayback(id: number): Observable<Playback> {
+    return this.http.get<Playback>(`${environment.apiBaseUrl}/movies/${id}/playback`);
   }
 
   // são poucos gêneros fixos, então uma página de 100 traz todos

@@ -1,0 +1,39 @@
+<main class="min-h-screen bg-zinc-950 px-4 pb-12 text-zinc-100 sm:px-6">
+  <div class="mx-auto max-w-5xl">
+    <div class="py-6">
+      @if (state().status === 'not-found') {
+        <a routerLink="/" data-action="back" class="text-sm text-amber-300 hover:underline">← Voltar ao catálogo</a>
+      } @else {
+        <a [routerLink]="['/filmes', id()]" data-action="back" class="text-sm text-amber-300 hover:underline">← Voltar ao filme</a>
+      }
+    </div>
+
+    @if (showsVideo() && title(); as movieTitle) {
+      <h1 class="mb-4 text-2xl font-semibold tracking-tight sm:text-3xl">{{ movieTitle }}</h1>
+    }
+
+    <div [hidden]="!showsVideo()" [attr.aria-busy]="showsVideo() && !manifestLoaded() ? 'true' : null">
+      <video #video controls playsinline class="aspect-video w-full rounded-lg bg-black"></video>
+    </div>
+
+    <section aria-live="polite">
+      @let status = state().status;
+      @if (status === 'not-found') {
+        <p class="py-16 text-center text-zinc-300">Filme não encontrado.</p>
+      } @else if (status === 'no-video') {
+        <p class="py-16 text-center text-zinc-300">Este filme ainda não tem vídeo.</p>
+      } @else if (status === 'unavailable') {
+        <p class="py-16 text-center text-zinc-300">Este vídeo não está disponível.</p>
+      } @else if (status === 'unsupported') {
+        <p class="py-16 text-center text-zinc-300">Seu navegador não consegue tocar este vídeo. Use o Firefox.</p>
+      } @else if (status === 'error') {
+        <div class="flex flex-col items-center gap-4 py-16 text-center">
+          <p class="text-zinc-300">Não conseguimos carregar o vídeo agora. Tente de novo em instantes.</p>
+          <button type="button" (click)="tryAgain()" class="rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300">
+            Tentar de novo
+          </button>
+        </div>
+      }
+    </section>
+  </div>
+</main>

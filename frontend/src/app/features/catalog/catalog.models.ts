@@ -23,6 +23,13 @@ export interface MovieDetail {
   durationSeconds: number | null;
   genres: Genre[];
   coverUrl: string | null;
+  hasVideo: boolean;
+}
+
+export interface Playback {
+  title: string;
+  hlsUrl: string;
+  durationSeconds: number | null;
 }
 
 export interface Page<T> {

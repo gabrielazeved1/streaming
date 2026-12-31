@@ -43,6 +43,10 @@ class Movie {
     @Column(name = "cover_path", length = 255)
     private String coverPath;
 
+    // só o comando de conversão grava o caminho nesta fase
+    @Column(name = "hls_path", length = 255, insertable = false, updatable = false)
+    private String hlsPath;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private MovieStatus status;
@@ -99,6 +103,10 @@ class Movie {
 
     String getCoverPath() {
         return coverPath;
+    }
+
+    String getHlsPath() {
+        return hlsPath;
     }
 
     MovieStatus getStatus() {
