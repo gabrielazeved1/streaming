@@ -89,6 +89,9 @@ jobs:
       - name: confere a borda
         run: scripts/verificar-borda.sh
 
+      - name: confere a conversão
+        run: scripts/verificar-conversao.sh
+
       - name: logs em caso de falha
         if: failure()
         run: docker compose logs
