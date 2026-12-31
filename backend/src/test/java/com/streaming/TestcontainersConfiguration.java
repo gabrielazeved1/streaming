@@ -16,7 +16,7 @@ public class TestcontainersConfiguration {
             new PostgreSQLContainer(DockerImageName.parse("postgres:17.12-alpine3.24"));
 
     // a chave nasce a cada execução, nada fica versionado
-    private static final String JWT_SECRET = UUID.randomUUID() + "-" + UUID.randomUUID();
+    public static final String JWT_SECRET = UUID.randomUUID() + "-" + UUID.randomUUID();
 
     @Bean(destroyMethod = "")
     @ServiceConnection
