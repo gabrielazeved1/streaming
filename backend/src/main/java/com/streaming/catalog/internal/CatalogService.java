@@ -2,9 +2,13 @@ package com.streaming.catalog.internal;
 
 import static org.springframework.data.domain.Sort.Order.desc;
 
+import com.streaming.catalog.MovieNotFoundException;
+import com.streaming.catalog.ReadyMovie;
+import com.streaming.catalog.ReadyMovies;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.util.Optional;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -13,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
-class CatalogService {
+class CatalogService implements ReadyMovies {
 
     // o id desempata filmes criados no mesmo instante, para nenhum repetir ou sumir entre páginas
     private static final Sort NEWEST_FIRST = Sort.by(desc("createdAt"), desc("id"));
@@ -46,6 +50,13 @@ class CatalogService {
         return movies.findOne(isReady().and(hasId(id)))
                 .map(movie -> MovieDetailResponse.from(movie, coverUrls))
                 .orElseThrow(MovieNotFoundException::new);
+    }
+
+    @Override
+    public Optional<ReadyMovie> findReady(long id) {
+        return movies.findOne(isReady().and(hasId(id)))
+                .map(movie -> new ReadyMovie(movie.getId(), movie.getTitle(), movie.getHlsPath(),
+                        movie.getDurationSeconds()));
     }
 
     PageResponse<GenreResponse> listGenres(int page, int size) {
