@@ -39,6 +39,11 @@ class PlaybackOpenApiIntegrationTest {
     }
 
     @Test
+    void shouldDocumentTheResumePositionInThePlaybackData() throws Exception {
+        apiDocs().andExpect(jsonPath("$.components.schemas.PlaybackResponse.properties", hasKey("resumePositionSeconds")));
+    }
+
+    @Test
     void shouldLeaveTheInternalVideoAccessRouteOutOfTheDocumentation() throws Exception {
         apiDocs().andExpect(jsonPath("$.paths", not(hasKey("/internal/video-access"))));
     }
