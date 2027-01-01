@@ -8,6 +8,8 @@ import com.streaming.catalog.ReadyMovies;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -54,9 +56,20 @@ class CatalogService implements ReadyMovies {
 
     @Override
     public Optional<ReadyMovie> findReady(long id) {
-        return movies.findOne(isReady().and(hasId(id)))
-                .map(movie -> new ReadyMovie(movie.getId(), movie.getTitle(), movie.getHlsPath(),
-                        movie.getDurationSeconds()));
+        return movies.findOne(isReady().and(hasId(id))).map(this::toReadyMovie);
+    }
+
+    @Override
+    public List<ReadyMovie> findReady(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return movies.findAll(isReady().and(hasIdIn(ids))).stream().map(this::toReadyMovie).toList();
+    }
+
+    private ReadyMovie toReadyMovie(Movie movie) {
+        return new ReadyMovie(movie.getId(), movie.getTitle(), movie.getHlsPath(), movie.getDurationSeconds(),
+                coverUrls.urlFor(movie.getCoverPath()));
     }
 
     PageResponse<GenreResponse> listGenres(int page, int size) {
@@ -69,6 +82,10 @@ class CatalogService implements ReadyMovies {
 
     private static Specification<Movie> hasId(long id) {
         return (root, query, cb) -> cb.equal(root.get("id"), id);
+    }
+
+    private static Specification<Movie> hasIdIn(Collection<Long> ids) {
+        return (root, query, cb) -> root.get("id").in(ids);
     }
 
     // o unaccent vem antes do lower para que a comparação fique toda em ascii
