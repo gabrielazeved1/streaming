@@ -30,6 +30,15 @@ export interface Playback {
   title: string;
   hlsUrl: string;
   durationSeconds: number | null;
+  resumePositionSeconds: number;
+}
+
+export interface ContinueWatchingItem {
+  movieId: number;
+  title: string;
+  coverUrl: string | null;
+  durationSeconds: number;
+  positionSeconds: number;
 }
 
 export interface Page<T> {
