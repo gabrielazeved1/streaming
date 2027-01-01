@@ -7,6 +7,7 @@ import { CatalogQuery, fromQueryParams, toQueryParams } from '../catalog/catalog
 import { Genre, MovieSummary, Page } from '../catalog/catalog.models';
 import { CatalogService } from '../catalog/catalog.service';
 import { MovieCover } from '../catalog/movie-cover/movie-cover';
+import { ContinueWatching } from './continue-watching/continue-watching';
 
 type CatalogState =
   | { status: 'loading' }
@@ -18,7 +19,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, MovieCover],
+  imports: [RouterLink, MovieCover, ContinueWatching],
   templateUrl: './home.html',
 })
 export class Home {
