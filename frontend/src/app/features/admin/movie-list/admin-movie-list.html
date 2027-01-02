@@ -1,0 +1,109 @@
+<main class="min-h-screen bg-zinc-950 px-4 pb-12 text-zinc-100 sm:px-6">
+  <header class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
+    <div class="flex flex-col gap-1">
+      <a routerLink="/" class="text-sm text-amber-300 hover:underline">Voltar ao catálogo</a>
+      <h1 class="text-3xl font-semibold tracking-tight">Filmes</h1>
+    </div>
+    <a routerLink="/admin/filmes/novo" data-action="new" class="rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300">
+      Novo filme
+    </a>
+  </header>
+
+  <div data-filter role="group" aria-label="Filtrar por status" class="mx-auto mb-6 flex max-w-5xl flex-wrap gap-2">
+    <button type="button" (click)="filterBy(null)" [attr.aria-pressed]="query().status === null"
+      class="rounded-full border px-3 py-1 text-sm aria-pressed:border-amber-400 aria-pressed:text-amber-300 border-zinc-700 text-zinc-300 hover:border-zinc-500">
+      Todos
+    </button>
+    @for (status of statuses; track status) {
+      <button type="button" (click)="filterBy(status)" [attr.aria-pressed]="query().status === status"
+        class="rounded-full border px-3 py-1 text-sm aria-pressed:border-amber-400 aria-pressed:text-amber-300 border-zinc-700 text-zinc-300 hover:border-zinc-500">
+        {{ label[status] }}
+      </button>
+    }
+  </div>
+
+  @if (removeError(); as message) {
+    <p role="alert" class="mx-auto mb-4 max-w-5xl rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{{ message }}</p>
+  }
+
+  <section class="mx-auto max-w-5xl" aria-live="polite">
+    @let current = state();
+    @if (current.status === 'loading') {
+      <ul aria-busy="true" class="flex flex-col gap-3">
+        @for (item of [1, 2, 3]; track item) {
+          <li class="h-24 animate-pulse rounded-lg bg-zinc-800"></li>
+        }
+      </ul>
+    } @else if (current.status === 'error') {
+      <div class="flex flex-col items-center gap-4 py-16 text-center">
+        <p class="text-zinc-300">{{ serverUnavailable }}</p>
+        <button type="button" (click)="tryAgain()" class="rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300">
+          Tentar de novo
+        </button>
+      </div>
+    } @else {
+      @let page = current.page;
+      @if (page.content.length === 0) {
+        <div class="flex flex-col items-center gap-4 py-16 text-center text-zinc-300">
+          @if (page.totalElements > 0) {
+            <p>Nenhum filme nesta página.</p>
+            <button type="button" (click)="goToPage(0)" class="text-amber-300 hover:underline">Voltar à primeira página</button>
+          } @else if (query().status) {
+            <p>Nenhum filme com esse status.</p>
+            <button type="button" (click)="filterBy(null)" class="text-amber-300 hover:underline">Ver todos</button>
+          } @else {
+            <p data-empty>Nenhum filme ainda. Crie o primeiro.</p>
+          }
+        </div>
+      } @else {
+        <ul class="flex flex-col gap-3">
+          @for (movie of page.content; track movie.id) {
+            <li data-movie class="flex gap-4 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+              <app-movie-cover [title]="movie.title" [coverUrl]="movie.coverUrl" class="w-16 shrink-0 sm:w-20" />
+              <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex min-w-0 flex-col gap-1">
+                  <a [routerLink]="['/admin/filmes', movie.id]" [state]="{ listUrl: router.url }" class="truncate font-medium text-zinc-100 hover:text-amber-300 hover:underline">{{ movie.title }}</a>
+                  <span class="text-sm text-zinc-400">{{ movie.releaseYear }}</span>
+                  @if (movie.failureMessage) {
+                    <p data-failure class="text-sm break-words text-red-300">{{ movie.failureMessage }}</p>
+                  }
+                </div>
+                <div class="flex shrink-0 items-center gap-3">
+                  <span data-status [class]="'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ' + badge[movie.status]">
+                    @if (movie.status === 'PROCESSING') {
+                      <span aria-hidden="true" class="size-1.5 animate-pulse rounded-full bg-amber-300"></span>
+                    }
+                    {{ label[movie.status] }}
+                  </span>
+                  <button
+                    type="button"
+                    data-action="remove"
+                    [disabled]="movie.status === 'PROCESSING'"
+                    [attr.title]="movie.status === 'PROCESSING' ? 'Não é possível remover um filme em conversão.' : null"
+                    [attr.aria-label]="'Remover ' + movie.title"
+                    (click)="remove(movie)"
+                    class="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 enabled:hover:border-red-400 enabled:hover:text-red-300 disabled:opacity-40"
+                  >
+                    Remover
+                  </button>
+                </div>
+              </div>
+            </li>
+          }
+        </ul>
+
+        @if (page.totalPages > 1) {
+          <nav aria-label="Paginação" class="mt-8 flex items-center justify-center gap-4 text-sm">
+            <button type="button" [disabled]="page.page === 0" (click)="goToPage(page.page - 1)" class="rounded-lg border border-zinc-700 px-3 py-1.5 enabled:hover:border-zinc-500 disabled:opacity-40">
+              Anterior
+            </button>
+            <span class="text-zinc-400">Página {{ page.page + 1 }} de {{ page.totalPages }}</span>
+            <button type="button" [disabled]="page.page + 1 >= page.totalPages" (click)="goToPage(page.page + 1)" class="rounded-lg border border-zinc-700 px-3 py-1.5 enabled:hover:border-zinc-500 disabled:opacity-40">
+              Próxima
+            </button>
+          </nav>
+        }
+      }
+    }
+  </section>
+</main>

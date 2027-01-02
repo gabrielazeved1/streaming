@@ -1,0 +1,32 @@
+<section class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-6" aria-labelledby="cover-title">
+  <h2 id="cover-title" class="text-xl font-medium">Capa</h2>
+
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+    <div class="aspect-[2/3] w-32 shrink-0 overflow-hidden rounded-lg bg-zinc-800">
+      @if (shown(); as url) {
+        <img [src]="url" alt="Capa do filme" class="size-full object-cover" />
+      }
+    </div>
+
+    <div class="flex flex-col gap-3">
+      <label class="flex flex-col gap-1 text-sm text-zinc-300" for="cover-file">
+        Imagem JPEG, PNG ou WebP, até 5 MB
+        <input id="cover-file" type="file" [accept]="accept" [disabled]="sending()"
+          (change)="choose($any($event.target))"
+          class="text-sm text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-100" />
+      </label>
+
+      @if (error(); as message) {
+        <p role="alert" class="text-sm text-amber-300">{{ message }}</p>
+      }
+      @if (saved()) {
+        <p role="status" class="text-sm text-emerald-300">Capa salva.</p>
+      }
+
+      <button type="button" data-action="send-cover" [disabled]="!file() || sending()" (click)="send()"
+        class="self-start rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300 disabled:opacity-60">
+        Enviar capa
+      </button>
+    </div>
+  </div>
+</section>

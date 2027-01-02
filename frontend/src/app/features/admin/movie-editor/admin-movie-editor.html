@@ -1,0 +1,134 @@
+<main class="min-h-screen bg-zinc-950 px-4 pb-12 text-zinc-100 sm:px-6">
+  <div class="mx-auto flex max-w-3xl flex-col gap-6 py-6">
+    <a [routerLink]="backUrl" data-action="back" class="text-sm text-amber-300 hover:underline">Voltar aos filmes</a>
+
+    @let current = state();
+    @if (current.status === 'loading') {
+      <div aria-busy="true" class="h-96 animate-pulse rounded-2xl bg-zinc-800"></div>
+    } @else if (current.status === 'not-found') {
+      <div class="flex flex-col items-center gap-4 py-16 text-center">
+        <p class="text-zinc-300">Filme não encontrado.</p>
+        <a routerLink="/admin" class="text-amber-300 hover:underline">Ir para a lista de filmes</a>
+      </div>
+    } @else if (current.status === 'error') {
+      <p class="py-16 text-center text-zinc-300">{{ serverUnavailable }}</p>
+    } @else {
+      <header class="flex flex-wrap items-center gap-3">
+        <h1 class="text-3xl font-semibold tracking-tight">
+          {{ current.status === 'loaded' ? current.movie.title : 'Novo filme' }}
+        </h1>
+        @if (current.status === 'loaded') {
+          <span data-status [class]="'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ' + badge[current.movie.status]">
+            @if (current.movie.status === 'PROCESSING') {
+              <span aria-hidden="true" class="size-1.5 animate-pulse rounded-full bg-amber-300"></span>
+            }
+            {{ label[current.movie.status] }}
+          </span>
+        }
+      </header>
+      @if (current.status === 'loaded' && current.movie.failureMessage) {
+        <p data-failure class="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm break-words text-red-200">
+          {{ current.movie.failureMessage }}
+        </p>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate
+        class="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-6">
+        <h2 class="text-xl font-medium">Dados do filme</h2>
+
+        <label class="flex flex-col gap-1 text-sm text-zinc-300" for="title">
+          Título
+          <input id="title" formControlName="title" maxlength="200"
+            class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100 outline-none focus:border-amber-400"
+            [attr.aria-describedby]="fieldError('title') ? 'title-error' : null" />
+        </label>
+        @if (fieldError('title'); as message) {
+          <p id="title-error" class="-mt-2 text-sm text-amber-300">{{ message }}</p>
+        }
+
+        <label class="flex flex-col gap-1 text-sm text-zinc-300" for="synopsis">
+          Sinopse
+          <textarea id="synopsis" formControlName="synopsis" rows="5" maxlength="2000"
+            class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100 outline-none focus:border-amber-400"
+            [attr.aria-describedby]="fieldError('synopsis') ? 'synopsis-error' : 'synopsis-count'"></textarea>
+        </label>
+        <p id="synopsis-count" data-synopsis-count class="-mt-2 text-right text-xs text-zinc-500">{{ synopsisLength() }}/2000</p>
+        @if (fieldError('synopsis'); as message) {
+          <p id="synopsis-error" class="-mt-2 text-sm text-amber-300">{{ message }}</p>
+        }
+
+        <div class="flex flex-col gap-4 sm:flex-row">
+          <label class="flex flex-1 flex-col gap-1 text-sm text-zinc-300" for="releaseYear">
+            Ano
+            <input id="releaseYear" type="number" formControlName="releaseYear" min="1888" [attr.max]="lastYear"
+              class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100 outline-none focus:border-amber-400"
+              [attr.aria-describedby]="fieldError('releaseYear') ? 'releaseYear-error' : null" />
+            @if (fieldError('releaseYear'); as message) {
+              <span id="releaseYear-error" class="text-sm text-amber-300">{{ message }}</span>
+            }
+          </label>
+
+          <label class="flex flex-1 flex-col gap-1 text-sm text-zinc-300" for="ageRating">
+            Classificação indicativa
+            <select id="ageRating" formControlName="ageRating"
+              class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100 outline-none focus:border-amber-400"
+              [attr.aria-describedby]="fieldError('ageRating') ? 'ageRating-error' : null">
+              <option value="" disabled>Escolha</option>
+              @for (rating of ageRatings; track rating) {
+                <option [value]="rating">{{ rating === 'L' ? 'Livre' : rating + ' anos' }}</option>
+              }
+            </select>
+            @if (fieldError('ageRating'); as message) {
+              <span id="ageRating-error" class="text-sm text-amber-300">{{ message }}</span>
+            }
+          </label>
+        </div>
+
+        <fieldset class="flex flex-col gap-2 text-sm text-zinc-300"
+          [attr.aria-describedby]="fieldError('genreIds') ? 'genreIds-error' : null">
+          <legend class="mb-1">Gêneros</legend>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            @for (genre of genres(); track genre.id) {
+              <label class="flex items-center gap-2">
+                <input type="checkbox" [attr.data-genre]="genre.id" [checked]="isChecked(genre.id)"
+                  (change)="toggleGenre(genre.id, $any($event.target).checked)" class="accent-amber-400" />
+                {{ genre.name }}
+              </label>
+            }
+          </div>
+        </fieldset>
+        @if (fieldError('genreIds'); as message) {
+          <p id="genreIds-error" class="-mt-1 text-sm text-amber-300">{{ message }}</p>
+        }
+
+        @if (formError(); as message) {
+          <p class="text-sm text-amber-300" role="alert">{{ message }}</p>
+        }
+        @if (savedNotice()) {
+          <p class="text-sm text-emerald-300" role="status">Alterações salvas.</p>
+        }
+
+        <button type="submit" [disabled]="sending()"
+          class="self-start rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300 disabled:opacity-60">
+          {{ current.status === 'loaded' ? 'Salvar alterações' : 'Criar filme' }}
+        </button>
+      </form>
+
+      @if (current.status === 'loaded') {
+        @if (current.movie.status === 'READY') {
+          <a data-action="see-in-catalog" [routerLink]="['/filmes', current.movie.id]" class="self-start text-sm text-amber-300 hover:underline">
+            Ver no catálogo
+          </a>
+        }
+        <app-cover-upload [movie]="current.movie" (changed)="reloadMovie()" />
+        <app-video-upload [movie]="current.movie" (changed)="reloadMovie()" />
+      }
+
+      @if (current.status === 'new') {
+        <p data-save-first class="rounded-2xl border border-dashed border-zinc-700 px-4 py-6 text-center text-sm text-zinc-400">
+          Salve o filme para enviar capa e vídeo.
+        </p>
+      }
+    }
+  </div>
+</main>
