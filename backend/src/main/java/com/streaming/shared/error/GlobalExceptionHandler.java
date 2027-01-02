@@ -2,8 +2,10 @@ package com.streaming.shared.error;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -72,9 +74,18 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status, WebRequest request) {
         ResponseEntity<Object> response = super.handleTypeMismatch(exception, headers, status, request);
         if (response != null && response.getBody() instanceof ProblemDetail problem) {
-            problem.setProperty("errors", List.of(new FieldError(exception.getPropertyName(), "Informe um número inteiro.")));
+            problem.setProperty("errors", List.of(new FieldError(exception.getPropertyName(), typeMismatchMessage(exception))));
         }
         return response;
+    }
+
+    private static String typeMismatchMessage(TypeMismatchException exception) {
+        Class<?> type = exception.getRequiredType();
+        if (type != null && type.isEnum()) {
+            return "Use um destes valores: " + Arrays.stream(type.getEnumConstants()).map(Object::toString)
+                    .collect(Collectors.joining(", ")) + ".";
+        }
+        return "Informe um número inteiro.";
     }
 
     private static List<FieldError> parameterErrors(HandlerMethodValidationException exception) {
