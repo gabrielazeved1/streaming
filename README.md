@@ -13,8 +13,8 @@ Plataforma de vídeo sob demanda feita para portfólio: catálogo, login, upload
 | 3. Catálogo: lista com busca e filtro por gênero, detalhes do filme | ✅ concluída |
 | 4. Player: vídeo protegido na borda, player adaptativo com hls.js, conversão manual para HLS | ✅ concluída |
 | 5. Continuar assistindo: posição salva, retomada no player e faixa na página inicial | ✅ concluída |
-| 6. Upload e conversão | próxima |
-| 7. Acabamento | planejada |
+| 6. Upload e conversão: área do admin com cadastro, capa, envio do vídeo e conversão automática para HLS | ✅ concluída |
+| 7. Acabamento | próxima |
 
 ## Como rodar
 
@@ -65,9 +65,22 @@ No mesmo perfil `dev`, o catálogo nasce com 13 filmes livres: 12 disponíveis e
 
 Os clássicos foram lançados até 1930 e estão em domínio público no Brasil (obra audiovisual, 70 anos após a publicação) e nos EUA. As sinopses foram escritas para este projeto. A classificação indicativa é ilustrativa, atribuída para a demonstração, e não é a oficial.
 
+## Área do administrador
+
+Entre com `admin@streaming.local` e abra **Área administrativa** na página inicial. Lá dá para:
+
+- ver todos os filmes, em qualquer estado, com filtro por status (rascunho, em conversão, disponível, falhou);
+- cadastrar, editar e remover filmes. Remover apaga também o progresso de todos e os arquivos. Um filme em conversão não pode ser removido;
+- enviar a capa: JPEG, PNG ou WebP até 5 MB, em qualquer estado;
+- enviar o vídeo de um filme em rascunho ou com falha: MP4, MOV, MKV, WebM, AVI ou MPEG-TS, até 2 GB. O envio mostra o progresso, e a conversão para 360p, 720p e 1080p (até a resolução do original) começa em seguida. A tela se atualiza sozinha até o filme ficar disponível ou falhar. Se falhar, a mensagem aparece na página do filme, e dá para enviar de novo.
+
+Uma conversão roda por vez, e até 3 esperam na fila. Com a fila cheia, o envio é recusado, e é só tentar de novo minutos depois. Se a aplicação reiniciar no meio de uma conversão, o filme fica como "Falhou", com a mensagem "conversão interrompida por reinício", e aceita um novo envio.
+
+Os limites podem mudar no `.env`, todos opcionais: `STREAMING_MEDIA_MAX_VIDEO_SIZE` (padrão `2GB`), `STREAMING_MEDIA_TRANSCODE_QUEUE_CAPACITY` (`3`) e `STREAMING_MEDIA_TRANSCODE_TIMEOUT` (`2h`).
+
 ## Desenvolvimento
 
-Pré-requisitos: JDK 21, Node 26 e Docker aberto (os testes usam PostgreSQL real via Testcontainers).
+Pré-requisitos: JDK 21, Node 26, FFmpeg no `PATH` (os testes de conversão usam o FFmpeg de verdade, com vídeos gerados na hora) e Docker aberto (os testes usam PostgreSQL real via Testcontainers).
 
 ```bash
 cd backend
@@ -95,6 +108,8 @@ scripts/converter-video.sh samples/sprite-fright-804p.mp4 "Sprite Fright"
 ```
 
 O download vai para `samples/`, que o Git ignora, e confere cada arquivo (integridade do zip ou md5) antes de deixá-lo lá. A conversão roda o FFmpeg dentro da imagem do backend, então não precisa de FFmpeg na máquina. Ela gera as qualidades 360p, 720p e 1080p até a resolução do original, liga o vídeo ao filme pelo título (ou pelo id) e faz aparecer o botão "Assistir". Uma conversão por vez; se falhar, o filme fica como estava.
+
+O script é o caminho para preparar os exemplos sem passar pela tela. Não o rode enquanto houver uma conversão em andamento pela área do admin: os dois não dividem a fila, e duas conversões juntas pesam na máquina.
 
 Num Mac com 8 GB, o Big Buck Bunny (10 min 35 s, 1080p) converte em cerca de 4 min e meio, e os quatro juntos em cerca de 12 min. Um filme longo leva bem mais, por isso a conversão tem um tempo limite de 2 h (`CONVERSAO_TEMPO_LIMITE`, em segundos).
 
