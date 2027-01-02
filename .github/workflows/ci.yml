@@ -29,6 +29,10 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
+      # a conversão é testada com o binário real (constituição, princípio III)
+      - name: ffmpeg para os testes de conversão
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       # o testcontainers usa o docker do próprio runner
       - name: build e testes
         run: ./mvnw -B verify

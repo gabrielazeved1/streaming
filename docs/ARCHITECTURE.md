@@ -25,7 +25,7 @@ Visão técnica do Streaming. As decisões, com alternativas e consequências, e
                   └────────────┘
 ```
 
-**Regra principal:** os bytes de vídeo nunca passam pela API nem ficam no banco. O backend só decide quem pode assistir; o Nginx entrega ([ADR-0003](adr/0003-entrega-de-video-pelo-nginx.md)).
+**Regra principal:** os bytes de vídeo nunca passam pela API nem ficam no banco na entrega. O backend só decide quem pode assistir; o Nginx entrega ([ADR-0003](adr/0003-entrega-de-video-pelo-nginx.md)). A exceção é o envio do admin: o original e a capa passam pelo backend, gravados em disco aos poucos, sem carregar o arquivo inteiro na memória ([ADR-0005](adr/0005-transcodificacao-assincrona.md)).
 
 ## Rotas da borda
 
@@ -34,14 +34,15 @@ O Nginx de borda nasce da imagem do frontend: o mesmo contêiner serve o Angular
 | Caminho | Destino | Acesso |
 | ------- | ------- | ------ |
 | `/` e rotas do Angular | arquivos estáticos (fallback para `index.html`) | público |
-| `/api/`, `/v3/api-docs`, `/swagger-ui` | backend | API exige token, exceto cadastro e login; `/api/v1/admin/**` só para ADMIN; documentação pública |
+| `/api/`, `/v3/api-docs`, `/swagger-ui` | backend | API exige token, exceto cadastro e login; `/api/v1/admin/**` só para ADMIN; documentação pública; corpo de até 1 MB |
+| `/api/v1/admin/movies/{id}/video` e `/cover` | backend | sem limite de corpo na borda e sem buffer: o corpo segue para o backend à medida que chega, e o backend aplica os limites (2 GB e 5 MB) com resposta em `problem+json` |
 | `/actuator/health` | backend | público, só `{"status":"UP"}` ou `DOWN` |
 | `/actuator/*`, `/internal/*` | — | 404 na borda |
 | `/videos/movies/` | volume `media/movies/` | `auth_request` no backend a cada arquivo: 401 sem sessão, 403 para filme indisponível, inexistente ou caminho fora do formato, 404 para arquivo ausente; sem listagem |
 | `/videos/` fora de `movies/` | — | 404 na borda |
 | `/covers/` | volume `media/covers/` | público |
 
-A CSP da borda (`script-src 'self'`) bloqueia script inline e aceita `media-src 'self' blob:`, porque o hls.js entrega o vídeo ao `<video>` por um endereço `blob:`. Por isso o build do Angular não embute o CSS crítico: esse recurso carrega a folha de estilo com `media="print"` e depende de um script inline para ativá-la.
+A CSP da borda (`script-src 'self'`) bloqueia script inline e aceita `media-src 'self' blob:`, porque o hls.js entrega o vídeo ao `<video>` por um endereço `blob:`, e `img-src 'self' data: blob:`, para a prévia da capa antes do envio. Por isso o build do Angular não embute o CSS crítico: esse recurso carrega a folha de estilo com `media="print"` e depende de um script inline para ativá-la.
 
 ## Módulos do backend
 
@@ -56,11 +57,15 @@ Pacote raiz `com.streaming`, verificado pelo Spring Modulith ([ADR-0001](adr/000
 | `shared`   | erros, segurança, configuração                                       |
 
 ```
-identity ←  playback, media
-catalog  ←  playback, media
+catalog  ←  playback   (ReadyMovies)
+catalog  ←  media      (MovieProcessing, evento MovieDeleted)
 ```
 
-A API pública de `catalog` (pacote raiz) é o que `playback` usa: `ReadyMovies.findReady(id)` e `findReady(ids)` devolvem `ReadyMovie` (id, título, caminho do vídeo, duração e endereço da capa) só para filmes `READY`, e `MovieNotFoundException` dá o mesmo 404 nos detalhes, na reprodução e no progresso. `playback` nunca lê as tabelas de `catalog` direto.
+A API pública de `catalog` (pacote raiz) é o que os outros módulos usam, e nenhum lê as tabelas de `catalog` direto:
+
+- `playback` usa `ReadyMovies.findReady(id)` e `findReady(ids)`, que devolvem `ReadyMovie` (id, título, caminho do vídeo, duração e endereço da capa) só para filmes `READY`. `MovieNotFoundException` dá o mesmo 404 nos detalhes, na reprodução e no progresso.
+- `media` muda o status pela `MovieProcessing`: `acceptsVideo`, `startProcessing`, `markReady`, `markFailed`, `replaceCover` e `failInterruptedConversions`. Cada transição é um `UPDATE` condicional ao estado atual, então dois envios simultâneos não passam os dois.
+- Ao remover um filme, `catalog` publica `MovieDeleted` com os caminhos dos arquivos, e `media` os apaga depois do commit. O progresso de todos cai junto, pela chave estrangeira com `ON DELETE CASCADE`. `catalog` não conhece `media`.
 
 ## Fluxos principais
 
@@ -145,7 +150,7 @@ home ──GET /api/v1/progress/continue-watching──► progressos em andamen
 - **Player**: o hls.js começa em `startPosition`, e um aviso "Continuando de 12:34" com "Começar do início" fica 5 s depois de o vídeo tocar. O `ProgressTracker` só envia depois do primeiro `playing`, deduplica posições, enfileira os envios para chegarem em ordem e limita a posição à duração registrada. Falhas de envio não interrompem o filme.
 - **Ao sair da página**: o envio de `pagehide`, de aba escondida e da saída do player usa `fetch` com `keepalive` pelo `HttpClient`, que o navegador termina mesmo com a aba fechando. O `sendBeacon` não serve, porque não leva o cabeçalho `Authorization`, e o token nunca vai no endereço.
 
-### Conversão manual (até a fase de upload)
+### Conversão manual (vídeos de exemplo)
 
 ```
 scripts/converter-video.sh <arquivo> <id-ou-título>
@@ -163,13 +168,27 @@ scripts/converter-video.sh <arquivo> <id-ou-título>
 ### Upload e conversão
 
 ```
-admin ──POST /api/v1/admin/movies/42/video──► backend
-        grava o original em disco, status = PROCESSING, responde 202
-        executor dedicado (1 thread) ──► ffprobe + ffmpeg (360p/720p/1080p)
-             sucesso: move para movies/42/, status = READY, grava a duração
-             falha:   status = FAILED, grava a mensagem
-        ao subir a aplicação: PROCESSING restante vira FAILED
+admin ──POST /api/v1/admin/movies/42/video (application/octet-stream)──► borda (sem buffer) ──► backend
+   1. filme em DRAFT ou FAILED? senão 409, antes de ler o corpo
+   2. Content-Length acima de 2 GB? 413, antes de ler
+   3. copia o corpo para tmp/upload-42-{uuid}, contando os bytes: 413 ao passar do limite, 400 se vazio
+   4. ffprobe: contêiner da lista, faixa de vídeo que não seja capa, duração? senão 422
+   5. reserva um lugar na fila (1 em conversão + 3 esperando)? senão 503 com Retry-After: 60
+   6. UPDATE status = PROCESSING se ainda DRAFT ou FAILED? senão 409 (outro envio ganhou)
+   7. move para originals/42.{ext}, agenda a conversão e responde 202
+
+executor dedicado (1 thread) ──► tmp/transcode-42-{uuid}/
+   ffprobe de novo ──► ffmpeg com tempo limite (360p/720p/1080p até a altura do original)
+   sucesso: troca movies/42/ pela pasta nova, READY e a duração
+   falha:   FAILED com as últimas linhas do ffmpeg, sem caminhos do disco; movies/42/ não muda
+   sempre:  apaga a pasta temporária e libera o lugar na fila
 ```
+
+- **Corpo cru**: o envio é `application/octet-stream`, e não `multipart`. O multipart do Spring fica desligado, e o `InputStream` da requisição vai direto para o `MediaStorage`, sem cópia intermediária. O nome do arquivo enviado é ignorado; os caminhos são montados pelo id.
+- **Capa**: o formato vem dos primeiros bytes (JPEG, PNG ou WebP), até 5 MB, em qualquer estado. Grava em `covers/{id}.{ext}` e apaga a anterior se a extensão mudou.
+- **Mesma receita do script**: o comando do `FfmpegTranscoder` é o do `scripts/converter-video.sh`, com os mesmos bitrates, quadros-chave e trechos.
+- **Recuperação** (RN07): um `SmartInitializingSingleton` do `media` roda depois do Flyway e antes de o servidor aceitar conexões. Ele marca como `FAILED` os filmes que ficaram em `PROCESSING` ("conversão interrompida por reinício") e apaga de `tmp/` os `upload-*` e `transcode-*`. Os `hls-*`, `old-*` e `conversao.lock` do script manual ficam.
+- **Área admin**: a listagem e a página do filme atualizam a cada 5 s enquanto algum filme está em conversão. O envio de vídeo usa XHR, para mostrar o progresso; o resto do app usa `fetch`.
 
 ## Stack
 

@@ -1,5 +1,8 @@
+import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { Routes } from '@angular/router';
 import { adminGuard, authGuard, guestGuard } from './core/auth/auth.guards';
+import { authInterceptor } from './core/auth/auth.interceptor';
+import { AdminService } from './features/admin/admin.service';
 
 export const routes: Routes = [
   {
@@ -30,7 +33,25 @@ export const routes: Routes = [
   {
     path: 'admin',
     canActivate: [authGuard, adminGuard],
-    loadComponent: () => import('./features/admin/admin').then((m) => m.Admin),
+    // o fetch não informa o andamento do envio, e o resto da aplicação precisa dele pelo keepalive da 005
+    // o AdminService é provido de novo aqui para usar este HttpClient, e não o da raiz
+    providers: [provideHttpClient(withXhr(), withInterceptors([authInterceptor])), AdminService],
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./features/admin/movie-list/admin-movie-list').then((m) => m.AdminMovieList),
+      },
+      {
+        path: 'filmes/novo',
+        loadComponent: () =>
+          import('./features/admin/movie-editor/admin-movie-editor').then((m) => m.AdminMovieEditor),
+      },
+      {
+        path: 'filmes/:id',
+        loadComponent: () =>
+          import('./features/admin/movie-editor/admin-movie-editor').then((m) => m.AdminMovieEditor),
+      },
+    ],
   },
   {
     path: 'acesso-negado',

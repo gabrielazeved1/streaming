@@ -1,0 +1,50 @@
+<section class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-6" aria-labelledby="video-title">
+  <h2 id="video-title" class="text-xl font-medium">Vídeo</h2>
+
+  @if (phase() === 'done') {
+    <p role="status" class="text-sm text-emerald-300">Vídeo recebido. A conversão começou.</p>
+  } @else {
+    @switch (movie().status) {
+      @case ('PROCESSING') {
+        <p class="text-sm text-zinc-300">O vídeo está em conversão.</p>
+      }
+      @case ('READY') {
+        <p class="text-sm text-zinc-300">Este filme já tem vídeo. A troca de vídeo não faz parte desta versão.</p>
+      }
+      @default {
+        <label class="flex flex-col gap-1 text-sm text-zinc-300" for="video-file">
+          Arquivo de vídeo
+          <input id="video-file" type="file" accept="video/*" [disabled]="phase() === 'sending'"
+            (change)="choose($any($event.target))"
+            class="text-sm text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-100" />
+        </label>
+
+        @if (phase() === 'sending') {
+          <div class="flex items-center gap-3">
+            <div role="progressbar" aria-label="Envio do vídeo" aria-valuemin="0" aria-valuemax="100"
+              [attr.aria-valuenow]="percent()" class="h-2 flex-1 overflow-hidden rounded-full bg-zinc-800">
+              <div class="h-full bg-amber-400 transition-[width]" [style.width.%]="percent()"></div>
+            </div>
+            <span class="w-12 text-right text-sm text-zinc-300">{{ percent() }}%</span>
+          </div>
+        }
+
+        @if (error(); as message) {
+          <div class="flex flex-wrap items-center gap-3">
+            <p role="alert" class="text-sm text-amber-300">{{ message }}</p>
+            @if (canRetry()) {
+              <button type="button" (click)="send()" class="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm hover:border-zinc-500">
+                Tentar de novo
+              </button>
+            }
+          </div>
+        }
+
+        <button type="button" data-action="send-video" [disabled]="!file() || phase() === 'sending'" (click)="send()"
+          class="self-start rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300 disabled:opacity-60">
+          Enviar vídeo
+        </button>
+      }
+    }
+  }
+</section>

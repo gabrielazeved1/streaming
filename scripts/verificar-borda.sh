@@ -122,6 +122,15 @@ if [[ -n "$token" ]]; then
         # com o caminho cru o backend recusaria o ".." com 403, e com o normalizado autoriza o próprio filme
         pedir "/videos/movies/$disponivel/../$disponivel/master.m3u8" --path-as-is -H "Authorization: Bearer $token"
         esperar_status "E18 GET /videos/movies/$disponivel/../$disponivel/master.m3u8 chega normalizado" "200|404"
+
+        # a rota de envio passa da borda sem limite, e quem recusa a capa grande demais é a api, em problem+json
+        capa_grande=$(mktemp)
+        head -c 6291456 /dev/zero >"$capa_grande"
+        pedir "/api/v1/admin/movies/$disponivel/cover" -X POST -H "Authorization: Bearer $token" \
+            -H 'Content-Type: application/octet-stream' --data-binary "@$capa_grande"
+        rm -f "$capa_grande"
+        esperar_status "E20 POST /api/v1/admin/movies/$disponivel/cover com 6 MB" 413
+        [[ "$tipo" == application/problem+json* ]] && ok "E20 problem+json da api" || falha "E20 content-type '$tipo'"
     else
         falha "E18 não achou um filme disponível"
     fi
@@ -137,6 +146,21 @@ if grep -qiE '^server: nginx/[0-9]' <<<"$cabecalhos"; then falha "Server revela 
 # o vídeo do hls.js chega ao <video> por um endereço blob:
 grep -qi "^Content-Security-Policy:.*media-src 'self' blob:" <<<"$cabecalhos" \
     && ok "E19 CSP com media-src 'self' blob:" || falha "E19 CSP sem media-src 'self' blob:"
+# a prévia da capa na área do admin é um endereço blob: criado pela página
+grep -qi "^Content-Security-Policy:.*img-src 'self' data: blob:" <<<"$cabecalhos" \
+    && ok "E23 CSP com img-src 'self' data: blob:" || falha "E23 CSP sem img-src blob: para a prévia da capa"
+
+# a rota de envio chega ao backend sem o limite da borda, e a resposta de erro é a da api
+pedir /api/v1/admin/movies/1/video -X POST -H 'Content-Type: application/octet-stream' --data-binary 'não é vídeo'
+esperar_status "E21 POST /api/v1/admin/movies/1/video sem token" 401
+[[ "$tipo" == application/problem+json* ]] && ok "E21 problem+json" || falha "E21 content-type '$tipo'"
+
+# o resto da api continua com o limite padrão de 1 MB da borda
+corpo_grande=$(mktemp)
+head -c 2097152 /dev/zero >"$corpo_grande"
+pedir /api/v1/admin/movies -X POST -H 'Content-Type: application/json' --data-binary "@$corpo_grande"
+rm -f "$corpo_grande"
+esperar_status "E22 POST /api/v1/admin/movies com 2 MB" 413
 
 # com o backend fora, a borda ainda guarda o ip dele por alguns segundos e precisa desistir logo da conexão
 docker compose --project-directory "$raiz" stop backend >/dev/null 2>&1

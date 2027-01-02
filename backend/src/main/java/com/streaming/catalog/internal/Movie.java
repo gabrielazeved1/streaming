@@ -34,26 +34,35 @@ class Movie {
     @Column(name = "release_year", nullable = false)
     private Integer releaseYear;
 
-    @Column(name = "duration_seconds")
-    private Integer durationSeconds;
-
     @Column(name = "age_rating", nullable = false, length = 2)
     private String ageRating;
 
-    @Column(name = "cover_path", length = 255)
+    // as colunas do ciclo de vida só mudam por update condicional no repositório, para uma edição de dados
+    // nunca regravar o status que a conversão acabou de mudar
+    @Column(name = "duration_seconds", insertable = false, updatable = false)
+    private Integer durationSeconds;
+
+    @Column(name = "cover_path", length = 255, insertable = false, updatable = false)
     private String coverPath;
 
-    // só o comando de conversão grava o caminho nesta fase
+    @Column(name = "original_path", length = 255, insertable = false, updatable = false)
+    private String originalPath;
+
     @Column(name = "hls_path", length = 255, insertable = false, updatable = false)
     private String hlsPath;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, length = 10, updatable = false)
     private MovieStatus status;
 
-    // preenchido pelo default do banco
-    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+    @Column(name = "failure_message", length = 500, insertable = false, updatable = false)
+    private String failureMessage;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
     // em lote para que uma página de filmes custe uma consulta de gêneros, não uma por filme
     @ManyToMany
@@ -68,13 +77,25 @@ class Movie {
     }
 
     Movie(String title, String synopsis, Integer releaseYear, String ageRating, MovieStatus status,
-            Set<Genre> genres) {
+            Set<Genre> genres, Instant now) {
         this.title = title;
         this.synopsis = synopsis;
         this.releaseYear = releaseYear;
         this.ageRating = ageRating;
         this.status = status;
         this.genres = new LinkedHashSet<>(genres);
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    void updateDetails(String title, String synopsis, int releaseYear, String ageRating, Set<Genre> genres,
+            Instant now) {
+        this.title = title;
+        this.synopsis = synopsis;
+        this.releaseYear = releaseYear;
+        this.ageRating = ageRating;
+        this.genres = new LinkedHashSet<>(genres);
+        this.updatedAt = now;
     }
 
     Long getId() {
@@ -109,12 +130,24 @@ class Movie {
         return hlsPath;
     }
 
+    String getOriginalPath() {
+        return originalPath;
+    }
+
+    String getFailureMessage() {
+        return failureMessage;
+    }
+
     MovieStatus getStatus() {
         return status;
     }
 
     Instant getCreatedAt() {
         return createdAt;
+    }
+
+    Instant getUpdatedAt() {
+        return updatedAt;
     }
 
     Set<Genre> getGenres() {

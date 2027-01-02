@@ -2,6 +2,7 @@ package com.streaming.catalog;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 // o banco do testcontainers é compartilhado entre as classes e o teste dos exemplos deixa filmes nele
@@ -47,5 +48,30 @@ public final class CatalogTestData {
             jdbc.update("insert into movie_genres (movie_id, genre_id) values (?, ?)", id, genreId(genre));
         }
         return id;
+    }
+
+    public long movieInState(String title, String status, String originalPath, String hlsPath,
+            Integer durationSeconds, String coverPath, String failureMessage) {
+        long id = movie(title, status, Instant.now(), 2000, "L", durationSeconds, coverPath, "Drama");
+        jdbc.update("update movies set original_path = ?, hls_path = ?, failure_message = ? where id = ?",
+                originalPath, hlsPath, failureMessage, id);
+        return id;
+    }
+
+    // os caminhos seguem o layout por id, que só se conhece depois do insert
+    public void paths(long id, String originalPath, String hlsPath, String coverPath) {
+        jdbc.update("update movies set original_path = ?, hls_path = ?, cover_path = ? where id = ?",
+                originalPath, hlsPath, coverPath, id);
+    }
+
+    public Map<String, Object> movieRow(long id) {
+        return jdbc.queryForMap("""
+                select title, synopsis, release_year, age_rating, status, original_path, hls_path, duration_seconds,
+                       cover_path, failure_message, created_at, updated_at
+                from movies where id = ?""", id);
+    }
+
+    public int movieCount(long id) {
+        return jdbc.queryForObject("select count(*) from movies where id = ?", Integer.class, id);
     }
 }

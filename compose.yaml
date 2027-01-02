@@ -40,6 +40,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       # cria os usuários de exemplo do README; a stack existe para demonstração local
       SPRING_PROFILES_ACTIVE: dev
+      STREAMING_MEDIA_MAX_VIDEO_SIZE: ${STREAMING_MEDIA_MAX_VIDEO_SIZE:-2GB}
+      STREAMING_MEDIA_TRANSCODE_QUEUE_CAPACITY: ${STREAMING_MEDIA_TRANSCODE_QUEUE_CAPACITY:-3}
+      STREAMING_MEDIA_TRANSCODE_TIMEOUT: ${STREAMING_MEDIA_TRANSCODE_TIMEOUT:-2h}
     volumes:
       - media:/data/media
     depends_on:

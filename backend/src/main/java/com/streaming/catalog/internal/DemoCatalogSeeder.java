@@ -1,5 +1,6 @@
 package com.streaming.catalog.internal;
 
+import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -80,10 +81,12 @@ class DemoCatalogSeeder implements ApplicationRunner {
 
     private final MovieRepository movies;
     private final GenreRepository genres;
+    private final Clock clock;
 
-    DemoCatalogSeeder(MovieRepository movies, GenreRepository genres) {
+    DemoCatalogSeeder(MovieRepository movies, GenreRepository genres, Clock clock) {
         this.movies = movies;
         this.genres = genres;
+        this.clock = clock;
     }
 
     @Override
@@ -92,7 +95,7 @@ class DemoCatalogSeeder implements ApplicationRunner {
         for (DemoMovie demo : DEMO_MOVIES) {
             if (!movies.existsByTitle(demo.title())) {
                 movies.save(new Movie(demo.title(), demo.synopsis(), demo.year(), demo.ageRating(), demo.status(),
-                        genresNamed(demo.genres())));
+                        genresNamed(demo.genres()), clock.instant()));
             }
         }
         log.info("filmes de exemplo prontos");
