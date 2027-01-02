@@ -1,0 +1,5 @@
+# lido junto com o application.yaml principal: as classes de teste sobem o armazenamento de mídia,
+# e /data/media só existe dentro do contêiner
+streaming:
+  media:
+    root: ${java.io.tmpdir}/streaming-test-media
