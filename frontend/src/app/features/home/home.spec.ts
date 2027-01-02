@@ -8,8 +8,9 @@ import { Observable, Subject, of, throwError } from 'rxjs';
 import { Role, UserResponse } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogQuery } from '../catalog/catalog-query';
-import { Genre, MovieSummary, Page } from '../catalog/catalog.models';
+import { ContinueWatchingItem, Genre, MovieSummary, Page } from '../catalog/catalog.models';
 import { CatalogService } from '../catalog/catalog.service';
+import { ProgressService } from '../catalog/progress.service';
 import { Home } from './home';
 
 @Component({ template: '' })
@@ -29,6 +30,7 @@ describe('Home', () => {
   let role: Role;
   let listMovies: ReturnType<typeof vi.fn<(query: CatalogQuery) => Observable<Page<MovieSummary>>>>;
   let listGenres: ReturnType<typeof vi.fn<() => Observable<Genre[]>>>;
+  let continueWatching: ReturnType<typeof vi.fn<() => Observable<ContinueWatchingItem[]>>>;
 
   const ana = (role: Role = 'USER'): UserResponse => ({ id: 1, name: 'Ana', email: 'ana@exemplo.com', role });
 
@@ -50,6 +52,7 @@ describe('Home', () => {
     role = 'USER';
     listMovies = vi.fn(() => of(pageOf([movie(7, 'Nosferatu')])));
     listGenres = vi.fn(() => of([]));
+    continueWatching = vi.fn(() => of([]));
     await TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -57,6 +60,7 @@ describe('Home', () => {
           { path: 'filmes/:id', component: Blank },
         ]),
         { provide: CatalogService, useValue: { listMovies, listGenres } },
+        { provide: ProgressService, useValue: { continueWatching } },
         { provide: AuthService, useValue: {
           user: () => ana(role),
           isAdmin: () => role === 'ADMIN',
@@ -65,6 +69,26 @@ describe('Home', () => {
         } },
       ],
     }).compileComponents();
+  });
+
+  it('shows the movies to continue above the catalog', async () => {
+    continueWatching.mockReturnValue(
+      of([{ movieId: 8, title: 'Big Buck Bunny', coverUrl: null, durationSeconds: 635, positionSeconds: 212 }]),
+    );
+    const harness = await render();
+    const row = harness.routeNativeElement!.querySelector('a[data-continue-item]')!;
+    const grid = harness.routeNativeElement!.querySelector('a[data-movie]')!;
+
+    expect(continueWatching).toHaveBeenCalledTimes(1);
+    expect(row.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the catalog when the movies to continue cannot be loaded', async () => {
+    continueWatching.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const harness = await render();
+
+    expect(harness.routeNativeElement!.querySelector('a[data-continue-item]')).toBeNull();
+    expect(harness.routeNativeElement!.querySelector('a[data-movie]')?.textContent).toContain('Nosferatu');
   });
 
   it('shows the product name', async () => {

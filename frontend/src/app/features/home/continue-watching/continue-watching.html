@@ -1,0 +1,23 @@
+@if (items().length > 0) {
+  <section aria-labelledby="continue-watching-title" class="mx-auto mb-8 max-w-7xl">
+    <h2 id="continue-watching-title" class="mb-3 text-lg font-semibold text-zinc-100">Continuar assistindo</h2>
+    <ul class="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2">
+      @for (item of items(); track item.movieId) {
+        <li class="w-36 shrink-0 snap-start sm:w-44">
+          <a
+            data-continue-item
+            [routerLink]="['/filmes', item.movieId, 'assistir']"
+            [attr.aria-label]="'Continuar ' + item.title + ', ' + percent(item) + '% assistido'"
+            class="group flex flex-col gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            <app-movie-cover [title]="item.title" [coverUrl]="item.coverUrl" class="transition group-hover:opacity-80" />
+            <div aria-hidden="true" class="h-1 w-full overflow-hidden rounded-full bg-zinc-700">
+              <div data-progress-bar class="h-full bg-amber-400" [style.width.%]="percent(item)"></div>
+            </div>
+            <span data-title class="truncate text-sm text-zinc-200">{{ item.title }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}

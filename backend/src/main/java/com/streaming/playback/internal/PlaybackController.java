@@ -8,6 +8,8 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,10 +21,12 @@ class PlaybackController {
 
     private final ReadyMovies readyMovies;
     private final VideoUrls videoUrls;
+    private final ProgressService progressService;
 
-    PlaybackController(ReadyMovies readyMovies, VideoUrls videoUrls) {
+    PlaybackController(ReadyMovies readyMovies, VideoUrls videoUrls, ProgressService progressService) {
         this.readyMovies = readyMovies;
         this.videoUrls = videoUrls;
+        this.progressService = progressService;
     }
 
     // os erros são lançados fora do controller, então o springdoc só os conhece declarados
@@ -35,11 +39,13 @@ class PlaybackController {
     @ApiResponse(responseCode = "404", description = "Filme inexistente, indisponível ou ainda sem vídeo",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     @GetMapping("/movies/{id}/playback")
-    PlaybackResponse getPlayback(@PathVariable long id) {
+    PlaybackResponse getPlayback(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         ReadyMovie movie = readyMovies.findReady(id).orElseThrow(MovieNotFoundException::new);
         if (movie.hlsPath() == null) {
             throw new VideoNotAvailableException();
         }
-        return new PlaybackResponse(movie.title(), videoUrls.urlFor(movie.hlsPath()), movie.durationSeconds());
+        int resumePosition = progressService.resumePosition(Long.parseLong(jwt.getSubject()), movie);
+        return new PlaybackResponse(movie.title(), videoUrls.urlFor(movie.hlsPath()), movie.durationSeconds(),
+                resumePosition);
     }
 }

@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type Hls from 'hls.js';
@@ -7,7 +8,10 @@ import { Subscription } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Playback } from '../catalog.models';
 import { CatalogService } from '../catalog.service';
+import { formatClock } from '../format-clock';
+import { ProgressService } from '../progress.service';
 import { HLS_LOADER, HlsClass } from './hls-loader';
+import { ProgressTracker } from './progress-tracker';
 
 type PlayerState =
   | { status: 'loading' }
@@ -19,6 +23,7 @@ type PlayerState =
   | { status: 'unsupported' };
 
 const MAX_RETRIES = 3;
+const RESUME_NOTICE_MS = 5_000;
 
 @Component({
   selector: 'app-movie-player',
@@ -27,12 +32,20 @@ const MAX_RETRIES = 3;
 })
 export class MoviePlayer {
   private readonly catalog = inject(CatalogService);
+  private readonly progress = inject(ProgressService);
+  private readonly document = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly loadHls = inject(HLS_LOADER);
   private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
 
   private hls: Hls | null = null;
+  private tracker: ProgressTracker | null = null;
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  private noticeVideo: HTMLVideoElement | null = null;
+  private readonly hideNoticeSoon = () => {
+    this.noticeTimer ??= setTimeout(() => this.resumedFrom.set(null), RESUME_NOTICE_MS);
+  };
   private request: Subscription | null = null;
   // cada início ganha um número, e respostas de um início anterior são descartadas
   private attempt = 0;
@@ -43,6 +56,11 @@ export class MoviePlayer {
   protected readonly title = signal<string | null>(null);
   protected readonly manifestLoaded = signal(false);
   protected readonly showsVideo = computed(() => ['loading', 'playing'].includes(this.state().status));
+  protected readonly resumedFrom = signal<number | null>(null);
+  protected readonly resumeLabel = computed(() => {
+    const position = this.resumedFrom();
+    return position === null ? null : formatClock(position);
+  });
 
   constructor() {
     effect(() => {
@@ -50,6 +68,11 @@ export class MoviePlayer {
       untracked(() => this.start(id));
     });
     inject(DestroyRef).onDestroy(() => this.stop());
+  }
+
+  protected restart(): void {
+    this.video().nativeElement.currentTime = 0;
+    this.hideNotice();
   }
 
   protected tryAgain(): void {
@@ -97,9 +120,10 @@ export class MoviePlayer {
       this.state.set({ status: 'unsupported' });
       return;
     }
-    const hls = new HlsPlayer(this.config(HlsPlayer));
+    const hls = new HlsPlayer(this.config(HlsPlayer, playback.resumePositionSeconds));
     this.hls = hls;
     this.title.set(playback.title);
+    this.track(playback);
     hls.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
       this.manifestLoaded.set(true);
       // o firefox pode recusar o autoplay, e aí os controles ficam para a pessoa tocar
@@ -111,9 +135,11 @@ export class MoviePlayer {
     this.state.set({ status: 'playing' });
   }
 
-  private config(HlsPlayer: HlsClass): Partial<HlsConfig> {
+  private config(HlsPlayer: HlsClass, resumePosition: number): Partial<HlsConfig> {
     const defaults = HlsPlayer.DefaultConfig;
     return {
+      // o hls.js já baixa os trechos a partir da posição salva, em vez de carregar o começo e saltar
+      ...(resumePosition > 0 && { startPosition: resumePosition }),
       // com o worker o hls.js cria um script blob:, que a csp da borda não permite
       enableWorker: false,
       // o token vai no cabeçalho, nunca no endereço (adr-0003)
@@ -127,6 +153,35 @@ export class MoviePlayer {
       playlistLoadPolicy: withRetries(defaults.playlistLoadPolicy),
       fragLoadPolicy: withRetries(defaults.fragLoadPolicy),
     };
+  }
+
+  private track(playback: Playback): void {
+    const movieId = Number(this.id());
+    const video = this.video().nativeElement;
+    this.tracker = new ProgressTracker({
+      video,
+      durationSeconds: playback.durationSeconds,
+      send: (position) => this.progress.save(movieId, position),
+      sendOnExit: (position) => this.progress.saveOnExit(movieId, position),
+      window: this.document.defaultView ?? window,
+      document: this.document,
+    });
+    if (playback.resumePositionSeconds > 0) {
+      this.resumedFrom.set(playback.resumePositionSeconds);
+      // os 5 s contam do início da reprodução, para o aviso não sumir enquanto o autoplay está bloqueado
+      video.addEventListener('playing', this.hideNoticeSoon);
+      this.noticeVideo = video;
+    }
+  }
+
+  private hideNotice(): void {
+    this.noticeVideo?.removeEventListener('playing', this.hideNoticeSoon);
+    this.noticeVideo = null;
+    if (this.noticeTimer !== null) {
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = null;
+    }
+    this.resumedFrom.set(null);
   }
 
   private handleRequestError(error: HttpErrorResponse): void {
@@ -167,6 +222,9 @@ export class MoviePlayer {
     this.attempt++;
     this.request?.unsubscribe();
     this.request = null;
+    this.tracker?.destroy();
+    this.tracker = null;
+    this.hideNotice();
     this.hls?.destroy();
     this.hls = null;
     this.manifestLoaded.set(false);

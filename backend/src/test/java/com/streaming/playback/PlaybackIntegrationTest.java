@@ -46,14 +46,17 @@ class PlaybackIntegrationTest {
     private ObjectMapper json;
 
     private CatalogTestData data;
+    private ProgressTestData progress;
 
     @Autowired
     void setUp(JdbcTemplate jdbc) {
         data = new CatalogTestData(jdbc);
+        progress = new ProgressTestData(jdbc);
     }
 
     @BeforeEach
     void clear() {
+        progress.clear();
         data.clear();
     }
 
@@ -110,6 +113,50 @@ class PlaybackIntegrationTest {
         mvc.perform(get("/api/v1/movies/" + id + "/playback")).andExpect(status().isUnauthorized());
         playback(String.valueOf(id), JwtTestTokens.expired(2, "usuario@exemplo.com", "USER"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldStartFromTheBeginningWithoutProgress() throws Exception {
+        long id = data.movieWithVideo("Big Buck Bunny", "READY", BASE, 635, "Animação");
+
+        playback(String.valueOf(id), USER_TOKEN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumePositionSeconds").value(0));
+    }
+
+    @Test
+    void shouldResumeFromTheSavedPosition() throws Exception {
+        long id = data.movieWithVideo("Big Buck Bunny", "READY", BASE, 635, "Animação");
+        long ana = progress.user("Ana", "USER");
+        progress.progress(ana, id, 212, false, BASE);
+
+        playback(String.valueOf(id), JwtTestTokens.valid(ana, progress.email("Ana"), "USER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumePositionSeconds").value(212));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "600, true", "0, false", "636, false" })
+    void shouldStartFromTheBeginningWhenThereIsNothingToResume(int position, boolean completed) throws Exception {
+        long id = data.movieWithVideo("Big Buck Bunny", "READY", BASE, 635, "Animação");
+        long ana = progress.user("Ana", "USER");
+        progress.progress(ana, id, position, completed, BASE);
+
+        playback(String.valueOf(id), JwtTestTokens.valid(ana, progress.email("Ana"), "USER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumePositionSeconds").value(0));
+    }
+
+    @Test
+    void shouldIgnoreTheProgressOfAnotherAccount() throws Exception {
+        long id = data.movieWithVideo("Big Buck Bunny", "READY", BASE, 635, "Animação");
+        long ana = progress.user("Ana", "USER");
+        long bruno = progress.user("Bruno", "USER");
+        progress.progress(bruno, id, 300, false, BASE);
+
+        playback(String.valueOf(id), JwtTestTokens.valid(ana, progress.email("Ana"), "USER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumePositionSeconds").value(0));
     }
 
     @Nested

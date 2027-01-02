@@ -60,7 +60,7 @@ identity ←  playback, media
 catalog  ←  playback, media
 ```
 
-A API pública de `catalog` (pacote raiz) é o que `playback` usa: `ReadyMovies.findReady(id)` devolve um `ReadyMovie` (id, título, caminho do vídeo e duração) só para filmes `READY`, e `MovieNotFoundException` dá o mesmo 404 nos detalhes e na reprodução.
+A API pública de `catalog` (pacote raiz) é o que `playback` usa: `ReadyMovies.findReady(id)` e `findReady(ids)` devolvem `ReadyMovie` (id, título, caminho do vídeo, duração e endereço da capa) só para filmes `READY`, e `MovieNotFoundException` dá o mesmo 404 nos detalhes, na reprodução e no progresso. `playback` nunca lê as tabelas de `catalog` direto.
 
 ## Fluxos principais
 
@@ -111,7 +111,7 @@ Angular                         backend (catalog)                      PostgreSQ
 
 ```
 Firefox ──GET /api/v1/movies/42/playback (Bearer)──► backend
-        ◄── { title, hlsUrl: "/videos/movies/42/master.m3u8", durationSeconds }
+        ◄── { title, hlsUrl: "/videos/movies/42/master.m3u8", durationSeconds, resumePositionSeconds }
 
 hls.js ──GET /videos/movies/42/master.m3u8 (Bearer)──► Nginx
                      Nginx ──auth_request /internal/video-access──► backend
@@ -122,10 +122,28 @@ hls.js ──GET /videos/movies/42/master.m3u8 (Bearer)──► Nginx
 hls.js escolhe a qualidade e pede os segmentos (~6 s cada), cada um conferido do mesmo jeito
 ```
 
-- **Dados de reprodução**: `GET /api/v1/movies/{id}/playback` segue a visibilidade dos detalhes (filme fora de `READY` ou inexistente dá o mesmo 404). Um filme `READY` sem vídeo dá 404 "Vídeo indisponível". O `hlsUrl` é `streaming.media.public-base-url` + `/videos/` + `hls_path`. Os detalhes dizem só `hasVideo`, sem o caminho no disco. A posição salva chega na fase de progresso.
+- **Dados de reprodução**: `GET /api/v1/movies/{id}/playback` segue a visibilidade dos detalhes (filme fora de `READY` ou inexistente dá o mesmo 404). Um filme `READY` sem vídeo dá 404 "Vídeo indisponível". O `hlsUrl` é `streaming.media.public-base-url` + `/videos/` + `hls_path`. Os detalhes dizem só `hasVideo`, sem o caminho no disco. O `resumePositionSeconds` é a posição salva da pessoa, ou 0 quando não há o que retomar.
 - **Autorização de cada arquivo**: o `auth_request` do Nginx só aceita 2xx, 401 e 403, e transforma o resto em 500. Por isso o backend responde 403, e não 404, para filme indisponível, inexistente ou caminho fora de `^/videos/movies/{id}/{nome}[/{nome}].(m3u8|ts)$`. O arquivo ausente num filme liberado sai como 404 pelo próprio Nginx.
 - **Caminho normalizado**: a borda repassa o `$uri`, já decodificado e sem `..`, e não o `$request_uri` cru. Com o cru, `/videos/movies/1/../2/x` faria o backend autorizar o filme 1 enquanto o Nginx entregaria o arquivo do filme 2.
 - **Player**: hls.js (build `light`, carregado só na tela do player) com o token no cabeçalho `Authorization` por `xhrSetup`, nunca no endereço. Sem worker, para não exigir `blob:` em `script-src`. Até 3 tentativas por pedido; 401 encerra a sessão, 403/404 mostram "vídeo indisponível" e erros de rede oferecem tentar de novo da mesma posição. Ao sair da tela, `destroy()` para o vídeo e cancela os pedidos.
+
+### Continuar assistindo
+
+```
+player ──PUT /api/v1/progress/42 {positionSeconds} (Bearer)──► backend (playback)
+          a cada 10 s tocando, na pausa, no fim e ao sair          upsert ─► watch_progress
+          ◄── 204 | 404 | 422 (fora de 0..duração)
+
+home ──GET /api/v1/progress/continue-watching──► progressos em andamento da pessoa ─► watch_progress
+                                                  ReadyMovies.findReady(ids) ───────► catalog
+     ◄── até 20 itens {movieId, title, coverUrl, durationSeconds, positionSeconds}
+```
+
+- **Dados**: `watch_progress (user_id, movie_id, position_seconds, completed, updated_at)`, com chave `(user_id, movie_id)` e cascata ao apagar o filme ou a conta (RN11). A conta vem do `sub` do token, nunca do pedido.
+- **Gravação**: um `INSERT ... ON CONFLICT DO UPDATE`, idempotente e sem corrida quando dois envios chegam juntos. A posição vai de 0 à duração do filme (fora disso, 422) e fica concluída a partir de 95% da duração, calculado em inteiros (RN13, RN14). Rever um filme concluído e parar antes dos 95% o tira de concluído.
+- **Faixa**: filmes `READY` com vídeo, progresso não concluído e posição acima de 0, do mais recente para o mais antigo, no máximo 20 (RN15). A lista é montada em Java: os progressos vêm de `watch_progress` e os filmes, numa chamada, da API pública de `catalog`, em vez de um `JOIN` entre as tabelas dos dois módulos. Por ser limitada pela regra, a faixa não tem paginação.
+- **Player**: o hls.js começa em `startPosition`, e um aviso "Continuando de 12:34" com "Começar do início" fica 5 s depois de o vídeo tocar. O `ProgressTracker` só envia depois do primeiro `playing`, deduplica posições, enfileira os envios para chegarem em ordem e limita a posição à duração registrada. Falhas de envio não interrompem o filme.
+- **Ao sair da página**: o envio de `pagehide`, de aba escondida e da saída do player usa `fetch` com `keepalive` pelo `HttpClient`, que o navegador termina mesmo com a aba fechando. O `sendBeacon` não serve, porque não leva o cabeçalho `Authorization`, e o token nunca vai no endereço.
 
 ### Conversão manual (até a fase de upload)
 

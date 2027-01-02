@@ -49,7 +49,7 @@ describe('CatalogService', () => {
   });
 
   it('gets the playback data of a movie', async () => {
-    const playback: Playback = { title: 'Big Buck Bunny', hlsUrl: '/videos/movies/10/master.m3u8', durationSeconds: 635 };
+    const playback: Playback = { title: 'Big Buck Bunny', hlsUrl: '/videos/movies/10/master.m3u8', durationSeconds: 635, resumePositionSeconds: 0 };
     const result = firstValueFrom(service.getPlayback(10));
     http.expectOne('/api/v1/movies/10/playback').flush(playback);
     expect(await result).toEqual(playback);

@@ -12,8 +12,9 @@ Plataforma de vídeo sob demanda feita para portfólio: catálogo, login, upload
 | 2. Autenticação: cadastro, login, papéis e área de admin protegida | ✅ concluída |
 | 3. Catálogo: lista com busca e filtro por gênero, detalhes do filme | ✅ concluída |
 | 4. Player: vídeo protegido na borda, player adaptativo com hls.js, conversão manual para HLS | ✅ concluída |
-| 5. Continuar assistindo | próxima |
-| 6. Upload e conversão · 7. Acabamento | planejadas |
+| 5. Continuar assistindo: posição salva, retomada no player e faixa na página inicial | ✅ concluída |
+| 6. Upload e conversão | próxima |
+| 7. Acabamento | planejada |
 
 ## Como rodar
 

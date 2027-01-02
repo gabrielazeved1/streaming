@@ -8,6 +8,7 @@ import { authGuard } from '../../../core/auth/auth.guards';
 import { AuthService, SessionState } from '../../../core/auth/auth.service';
 import { Playback } from '../catalog.models';
 import { CatalogService } from '../catalog.service';
+import { ProgressService } from '../progress.service';
 import { HLS_LOADER, HlsClass } from './hls-loader';
 import { MoviePlayer } from './movie-player';
 
@@ -64,13 +65,15 @@ class FakeHls {
   }
 }
 
-const bunny: Playback = { title: 'Big Buck Bunny', hlsUrl: '/videos/movies/8/master.m3u8', durationSeconds: 635 };
+const bunny: Playback = { title: 'Big Buck Bunny', hlsUrl: '/videos/movies/8/master.m3u8', durationSeconds: 635, resumePositionSeconds: 0 };
 
 describe('MoviePlayer', () => {
   let getPlayback: ReturnType<typeof vi.fn<(id: number) => Observable<Playback>>>;
   let sessionState: ReturnType<typeof vi.fn<() => SessionState>>;
   let logout: ReturnType<typeof vi.fn<() => void>>;
   let play: ReturnType<typeof vi.spyOn>;
+  let save: ReturnType<typeof vi.fn<(movieId: number, position: number) => Observable<void>>>;
+  let saveOnExit: ReturnType<typeof vi.fn<(movieId: number, position: number) => Observable<void>>>;
 
   async function render(url = '/filmes/8/assistir') {
     const harness = await RouterTestingHarness.create(url);
@@ -97,6 +100,8 @@ describe('MoviePlayer', () => {
     sessionState = vi.fn(() => 'active');
     logout = vi.fn();
     play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    save = vi.fn(() => of(undefined));
+    saveOnExit = vi.fn(() => of(undefined));
     await TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -109,6 +114,7 @@ describe('MoviePlayer', () => {
           withComponentInputBinding(),
         ),
         { provide: CatalogService, useValue: { getPlayback } },
+        { provide: ProgressService, useValue: { save, saveOnExit } },
         { provide: AuthService, useValue: { state: sessionState, token: () => 'token-da-ana', logout } },
         { provide: HLS_LOADER, useValue: () => Promise.resolve(FakeHls as unknown as HlsClass) },
       ],
@@ -283,5 +289,97 @@ describe('MoviePlayer', () => {
     const harness = await render();
     await harness.navigateByUrl('/filmes/8');
     expect(player().destroy).toHaveBeenCalled();
+  });
+  describe('resuming', () => {
+    const videoOf = (harness: RouterTestingHarness) => harness.routeNativeElement!.querySelector('video')!;
+    const notice = (harness: RouterTestingHarness) =>
+      harness.routeNativeElement!.querySelector<HTMLElement>('[data-resume-notice]');
+
+    afterEach(() => vi.useRealTimers());
+
+    it('starts loading from the saved position and says where it continues from', async () => {
+      getPlayback.mockReturnValue(of({ ...bunny, resumePositionSeconds: 754 }));
+      const harness = await render();
+
+      expect(player().config['startPosition']).toBe(754);
+      expect(notice(harness)?.textContent).toContain('Continuando de 12:34');
+      expect(notice(harness)?.closest('[aria-live=polite]')).not.toBeNull();
+    });
+
+    it('starts from the beginning without a notice when there is nothing to resume', async () => {
+      const harness = await render();
+
+      expect(player().config['startPosition'] ?? -1).toBe(-1);
+      expect(notice(harness)).toBeNull();
+    });
+
+    it('goes back to the beginning without pausing when asked to start over', async () => {
+      getPlayback.mockReturnValue(of({ ...bunny, resumePositionSeconds: 754 }));
+      const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+      const harness = await render();
+      videoOf(harness).currentTime = 754;
+
+      button(harness, 'Começar do início')!.click();
+      await settle(harness);
+
+      expect(videoOf(harness).currentTime).toBe(0);
+      expect(pause).not.toHaveBeenCalled();
+      expect(notice(harness)).toBeNull();
+      pause.mockRestore();
+    });
+
+    it('hides the notice 5 seconds after the video starts playing, and keeps it while it does not play', async () => {
+      getPlayback.mockReturnValue(of({ ...bunny, resumePositionSeconds: 754 }));
+      const harness = await render();
+      vi.useFakeTimers();
+
+      vi.advanceTimersByTime(60_000);
+      harness.fixture.detectChanges();
+      expect(notice(harness)).not.toBeNull();
+
+      videoOf(harness).dispatchEvent(new Event('playing'));
+      vi.advanceTimersByTime(4_999);
+      harness.fixture.detectChanges();
+      expect(notice(harness)).not.toBeNull();
+
+      vi.advanceTimersByTime(1);
+      harness.fixture.detectChanges();
+      expect(notice(harness)).toBeNull();
+    });
+  });
+
+  describe('saving the position', () => {
+    const videoOf = (harness: RouterTestingHarness) => harness.routeNativeElement!.querySelector('video')!;
+
+    it('saves the position of this movie when paused and on leaving the player', async () => {
+      const harness = await render();
+      const video = videoOf(harness);
+      video.currentTime = 100;
+      video.dispatchEvent(new Event('playing'));
+      video.currentTime = 130;
+      video.dispatchEvent(new Event('pause'));
+
+      expect(save).toHaveBeenCalledWith(8, 130);
+
+      video.currentTime = 140;
+      await harness.navigateByUrl('/filmes/8');
+
+      expect(saveOnExit).toHaveBeenCalledWith(8, 140);
+    });
+
+    it('keeps playing without any message when saving fails', async () => {
+      save.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+      const harness = await render();
+      player().emit(FakeHls.Events.MANIFEST_PARSED);
+      const video = videoOf(harness);
+      video.currentTime = 100;
+      video.dispatchEvent(new Event('playing'));
+      video.dispatchEvent(new Event('pause'));
+      await settle(harness);
+
+      expect(save).toHaveBeenCalled();
+      expect(video.closest('[hidden]')).toBeNull();
+      expect(text(harness)).not.toContain('Não conseguimos carregar o vídeo agora.');
+    });
   });
 });
